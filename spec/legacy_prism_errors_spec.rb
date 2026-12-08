@@ -1,0 +1,70 @@
+# frozen_string_literal: true
+
+RSpec.describe "CRuby compatibility for Prism errors" do
+  it "forwards the block supplied by ... in Ruby 3.1 through 3.3" do
+    source = "def f(...); g(&); end"
+    %w[3.1 3.2 3.3].each do |version|
+      expect(Syntrix.check(source, ruby: version)).to be_valid
+    end
+    %w[3.0 3.4].each do |version|
+      expect(Syntrix.check(source, ruby: version).verdict).to eq(:invalid)
+    end
+    expect(Syntrix.minimum_version(source)).to eq("3.1")
+  end
+
+  it "forwards the block through a nested block and a singleton method receiver" do
+    source = "def f(x, ...); h { def (g(&)).m; end }; end"
+    %w[3.1 3.3].each do |version|
+      expect(Syntrix.check(source, ruby: version)).to be_valid
+    end
+  end
+
+  it "forwards the block inside a heredoc interpolation" do
+    source = <<~'RUBY'
+      def f(...); <<~TEXT
+        #{g(&)}
+      TEXT
+      end
+    RUBY
+    expect(Syntrix.check(source, ruby: "3.3")).to be_valid
+  end
+
+  it "rejects block forwarding without ... in the enclosing method body" do
+    ["def f; g(&); end", "def f(...); def m; g(&); end; end",
+      "def f(x = g(&), ...); end", "def f(...); class << self; g(&); end; end"].each do |source|
+      %w[3.1 3.3].each do |version|
+        expect(Syntrix.check(source, ruby: version).verdict).to eq(:invalid), source
+      end
+    end
+  end
+
+  it "rejects an inner anonymous block parameter conflicting with ... in Ruby 3.3" do
+    source = "def f(...); h { |&| g(&) }; end"
+    expect(Syntrix.check(source, ruby: "3.2")).to be_valid
+    expect(Syntrix.check(source, ruby: "3.3").verdict).to eq(:invalid)
+  end
+
+  it "accepts yield in a method's rescue exceptions" do
+    Syntrix.supported_versions.each do |version|
+      expect(Syntrix.check("def f; rescue yield; end", ruby: version)).to be_valid
+    end
+    expect(Syntrix.check("def self.f; rescue A; rescue g(yield); end", ruby: "3.2")).to be_valid
+  end
+
+  it "accepts yield in a heredoc interpolated in a method rescue exception" do
+    source = <<~'RUBY'
+      def f; rescue <<~TEXT
+        #{yield}
+      TEXT
+      end
+    RUBY
+    expect(Syntrix.check(source, ruby: "3.2")).to be_valid
+  end
+
+  it "rejects yield in rescue exceptions outside a method" do
+    source = "begin; rescue yield; end"
+    Syntrix.supported_versions.each do |version|
+      expect(Syntrix.check(source, ruby: version).verdict).to eq(:invalid)
+    end
+  end
+end

@@ -1,0 +1,26 @@
+format	3
+yyfinal	6
+yylast	7
+yyntokens	7
+yypact_ninf	-4
+yytable_ninf	-1
+yypact	-1 -4 -1 6 3 -3 -4 -1 -4 -4
+yydefact	0 3 0 0 2 0 1 0 5 4
+yypgoto	-4 -4 -2
+yydefgoto	0 3 4
+yytable	5 7 1 8 2 9 6 7
+yycheck	2 4 3 6 5 7 0 4
+yyr1	0 7 8 9 9 9
+yyr2	0 2 1 1 3 3
+term	YYEOF	"end of file"
+term	YYerror	error
+term	YYUNDEF	"invalid token"
+term	NUMBER	NUMBER
+term	'+'	'+'
+term	'('	'('
+term	')'	')'
+rule	$accept: input YYEOF	4
+rule	input: expression	4
+rule	expression: NUMBER	5
+rule	expression: expression '+' expression	5
+rule	expression: '(' expression ')'	5

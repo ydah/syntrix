@@ -1,0 +1,482 @@
+$@: 	937	lex_state,scope	SET_LEX_STATE(EXPR_BEG);
+program: $@ top_compstmt	937	scope	/*%%%*/
+top_compstmt: top_stmts opt_terms	963		$$ = void_stmts(p, $1);
+top_stmts: none	969		/*%%%*/
+top_stmts: top_stmt	976		/*%%%*/
+top_stmts: top_stmts terms top_stmt	983		/*%%%*/
+top_stmts: YYerror top_stmt	990		$$ = remove_begin($2);
+top_stmt: keyword_BEGIN begin_block	997		$$ = $2;
+begin_block: '{' top_compstmt '}'	1003		/*%%%*/
+$@: 	1016	error	if (!$2) {yyerror1(&@3, "else without rescue is useless");}
+bodystmt: compstmt opt_rescue k_else $@ compstmt opt_ensure	1014		/*%%%*/
+bodystmt: compstmt opt_rescue opt_ensure	1025		/*%%%*/
+compstmt: stmts opt_terms	1036		$$ = void_stmts(p, $1);
+stmts: none	1042		/*%%%*/
+stmts: stmt_or_begin	1049		/*%%%*/
+stmts: stmts terms stmt_or_begin	1056		/*%%%*/
+stmts: YYerror stmt	1063		$$ = remove_begin($2);
+stmt_or_begin: stmt	1069		$$ = $1;
+$@: 	1074	error	yyerror1(&@1, "BEGIN is permitted only at toplevel");
+stmt_or_begin: keyword_BEGIN $@ begin_block	1073		$$ = $3;
+$@: 	1082	lex_state	SET_LEX_STATE(EXPR_FNAME|EXPR_FITEM);
+stmt: keyword_alias fitem $@ fitem	1082		/*%%%*/
+stmt: keyword_alias tGVAR tGVAR	1089		/*%%%*/
+stmt: keyword_alias tGVAR tBACK_REF	1096		/*%%%*/
+stmt: keyword_alias tGVAR tNTH_REF	1106	error	/*%%%*/
+stmt: keyword_undef undef_list	1114		/*%%%*/
+stmt: stmt modifier_if expr_value	1121		/*%%%*/
+stmt: stmt modifier_unless expr_value	1129		/*%%%*/
+stmt: stmt modifier_while expr_value	1137		/*%%%*/
+stmt: stmt modifier_until expr_value	1149		/*%%%*/
+stmt: stmt modifier_rescue stmt	1161		/*%%%*/
+stmt: keyword_END '{' compstmt '}'	1171	ctxt	if (p->in_def) {
+stmt: mlhs '=' command_call	1186	error	/*%%%*/
+stmt: lhs '=' mrhs	1194	error	/*%%%*/
+stmt: mlhs '=' mrhs_arg	1202		/*%%%*/
+command_asgn: lhs '=' command_rhs	1212		/*%%%*/
+command_asgn: var_lhs tOP_ASGN command_rhs	1219		/*%%%*/
+command_asgn: primary_value '[' opt_call_args rbracket tOP_ASGN command_rhs	1226		/*%%%*/
+command_asgn: primary_value call_op tIDENTIFIER tOP_ASGN command_rhs	1234		/*%%%*/
+command_asgn: primary_value call_op tCONSTANT tOP_ASGN command_rhs	1241		/*%%%*/
+command_asgn: primary_value tCOLON2 tCONSTANT tOP_ASGN command_rhs	1248		/*%%%*/
+command_asgn: primary_value tCOLON2 tIDENTIFIER tOP_ASGN command_rhs	1256		/*%%%*/
+command_asgn: backref tOP_ASGN command_rhs	1263		/*%%%*/
+command_rhs: command_call	1273	error	value_expr($1);
+command_rhs: command_call modifier_rescue stmt	1278	error	/*%%%*/
+expr: expr keyword_and expr	1291		$$ = logop(p, idAND, $1, $3, &@2, &@$);
+expr: expr keyword_or expr	1295		$$ = logop(p, idOR, $1, $3, &@2, &@$);
+expr: keyword_not opt_nl expr	1299		$$ = call_uni_op(p, method_cond(p, $3, &@3), METHOD_NOT, &@1, &@$);
+expr: '!' command_call	1303		$$ = call_uni_op(p, method_cond(p, $2, &@2), '!', &@1, &@$);
+expr_value: expr	1310	error	value_expr($1);
+$@: 	1317	cond_cmdarg	COND_PUSH(1);
+$@: 	1317	cond_cmdarg	COND_POP();
+expr_value_do: $@ expr_value do $@	1317		$$ = $2;
+block_command: block_call call_op2 operation2 command_args	1328		/*%%%*/
+cmd_brace_block: tLBRACE_ARG brace_body '}'	1337		$$ = $2;
+fcall: operation	1347		/*%%%*/
+command: fcall command_args	1357		/*%%%*/
+command: fcall command_args cmd_brace_block	1366		/*%%%*/
+command: primary_value call_op operation2 command_args	1377		/*%%%*/
+command: primary_value call_op operation2 command_args cmd_brace_block	1384		/*%%%*/
+command: primary_value tCOLON2 operation2 command_args	1391		/*%%%*/
+command: primary_value tCOLON2 operation2 command_args cmd_brace_block	1398		/*%%%*/
+command: keyword_super command_args	1405		/*%%%*/
+command: keyword_yield command_args	1413		/*%%%*/
+command: k_return call_args	1421		/*%%%*/
+command: keyword_break call_args	1428		/*%%%*/
+command: keyword_next call_args	1435		/*%%%*/
+mlhs: tLPAREN mlhs_inner rparen	1445		/*%%%*/
+mlhs_inner: tLPAREN mlhs_inner rparen	1455		/*%%%*/
+mlhs_basic: mlhs_head	1464		/*%%%*/
+mlhs_basic: mlhs_head mlhs_item	1471		/*%%%*/
+mlhs_basic: mlhs_head tSTAR mlhs_node	1478		/*%%%*/
+mlhs_basic: mlhs_head tSTAR mlhs_node ',' mlhs_post	1485		/*%%%*/
+mlhs_basic: mlhs_head tSTAR	1492		/*%%%*/
+mlhs_basic: mlhs_head tSTAR ',' mlhs_post	1499		/*%%%*/
+mlhs_basic: tSTAR mlhs_node	1506		/*%%%*/
+mlhs_basic: tSTAR mlhs_node ',' mlhs_post	1513		/*%%%*/
+mlhs_basic: tSTAR	1520		/*%%%*/
+mlhs_basic: tSTAR ',' mlhs_post	1527		/*%%%*/
+mlhs_item: tLPAREN mlhs_inner rparen	1537		/*%%%*/
+mlhs_head: mlhs_item ','	1546		/*%%%*/
+mlhs_head: mlhs_head mlhs_item ','	1553		/*%%%*/
+mlhs_post: mlhs_item	1562		/*%%%*/
+mlhs_post: mlhs_post ',' mlhs_item	1569		/*%%%*/
+mlhs_node: user_variable	1578	scope	/*%%%*/
+mlhs_node: keyword_variable	1585	scope	/*%%%*/
+mlhs_node: primary_value '[' opt_call_args rbracket	1592		/*%%%*/
+mlhs_node: primary_value call_op tIDENTIFIER	1599		/*%%%*/
+mlhs_node: primary_value tCOLON2 tIDENTIFIER	1606		/*%%%*/
+mlhs_node: primary_value call_op tCONSTANT	1613		/*%%%*/
+mlhs_node: primary_value tCOLON2 tCONSTANT	1620		/*%%%*/
+mlhs_node: tCOLON3 tCONSTANT	1627		/*%%%*/
+mlhs_node: backref	1634		/*%%%*/
+lhs: user_variable	1644	scope	/*%%%*/
+lhs: keyword_variable	1651	scope	/*%%%*/
+lhs: primary_value '[' opt_call_args rbracket	1658		/*%%%*/
+lhs: primary_value call_op tIDENTIFIER	1665		/*%%%*/
+lhs: primary_value tCOLON2 tIDENTIFIER	1672		/*%%%*/
+lhs: primary_value call_op tCONSTANT	1679		/*%%%*/
+lhs: primary_value tCOLON2 tCONSTANT	1686		/*%%%*/
+lhs: tCOLON3 tCONSTANT	1693		/*%%%*/
+lhs: backref	1700		/*%%%*/
+cname: tIDENTIFIER	1710	error	/*%%%*/
+cpath: tCOLON3 cname	1720		/*%%%*/
+cpath: cname	1727		/*%%%*/
+cpath: primary_value tCOLON2 cname	1734		/*%%%*/
+fname: op	1746	lex_state	SET_LEX_STATE(EXPR_ENDFN);
+fname: reswords	1751	lex_state	SET_LEX_STATE(EXPR_ENDFN);
+fitem: fsym	1762		/*%%%*/
+undef_list: fitem	1772		/*%%%*/
+$@: 	1779	lex_state	SET_LEX_STATE(EXPR_FNAME|EXPR_FITEM);
+undef_list: undef_list ',' $@ fitem	1779		/*%%%*/
+op: '|'	1789		ifndef_ripper($$ = '|');
+op: '^'	1790		ifndef_ripper($$ = '^');
+op: '&'	1791		ifndef_ripper($$ = '&');
+op: tCMP	1792		ifndef_ripper($$ = tCMP);
+op: tEQ	1793		ifndef_ripper($$ = tEQ);
+op: tEQQ	1794		ifndef_ripper($$ = tEQQ);
+op: tMATCH	1795		ifndef_ripper($$ = tMATCH);
+op: tNMATCH	1796		ifndef_ripper($$ = tNMATCH);
+op: '>'	1797		ifndef_ripper($$ = '>');
+op: tGEQ	1798		ifndef_ripper($$ = tGEQ);
+op: '<'	1799		ifndef_ripper($$ = '<');
+op: tLEQ	1800		ifndef_ripper($$ = tLEQ);
+op: tNEQ	1801		ifndef_ripper($$ = tNEQ);
+op: tLSHFT	1802		ifndef_ripper($$ = tLSHFT);
+op: tRSHFT	1803		ifndef_ripper($$ = tRSHFT);
+op: '+'	1804		ifndef_ripper($$ = '+');
+op: '-'	1805		ifndef_ripper($$ = '-');
+op: '*'	1806		ifndef_ripper($$ = '*');
+op: tSTAR	1807		ifndef_ripper($$ = '*');
+op: '/'	1808		ifndef_ripper($$ = '/');
+op: '%'	1809		ifndef_ripper($$ = '%');
+op: tPOW	1810		ifndef_ripper($$ = tPOW);
+op: tDSTAR	1811		ifndef_ripper($$ = tDSTAR);
+op: '!'	1812		ifndef_ripper($$ = '!');
+op: '~'	1813		ifndef_ripper($$ = '~');
+op: tUPLUS	1814		ifndef_ripper($$ = tUPLUS);
+op: tUMINUS	1815		ifndef_ripper($$ = tUMINUS);
+op: tAREF	1816		ifndef_ripper($$ = tAREF);
+op: tASET	1817		ifndef_ripper($$ = tASET);
+op: '`'	1818		ifndef_ripper($$ = '`');
+arg: lhs '=' arg_rhs	1835		/*%%%*/
+arg: var_lhs tOP_ASGN arg_rhs	1842		/*%%%*/
+arg: primary_value '[' opt_call_args rbracket tOP_ASGN arg_rhs	1849	error	/*%%%*/
+arg: primary_value call_op tIDENTIFIER tOP_ASGN arg_rhs	1857	error	/*%%%*/
+arg: primary_value call_op tCONSTANT tOP_ASGN arg_rhs	1865	error	/*%%%*/
+arg: primary_value tCOLON2 tIDENTIFIER tOP_ASGN arg_rhs	1873	error	/*%%%*/
+arg: primary_value tCOLON2 tCONSTANT tOP_ASGN arg_rhs	1881		/*%%%*/
+arg: tCOLON3 tCONSTANT tOP_ASGN arg_rhs	1889		/*%%%*/
+arg: backref tOP_ASGN arg_rhs	1896		/*%%%*/
+arg: arg tDOT2 arg	1904	error	/*%%%*/
+arg: arg tDOT3 arg	1913	error	/*%%%*/
+arg: arg tDOT2	1922	error	/*%%%*/
+arg: arg tDOT3	1934	error	/*%%%*/
+arg: arg '+' arg	1946		$$ = call_bin_op(p, $1, '+', $3, &@2, &@$);
+arg: arg '-' arg	1950		$$ = call_bin_op(p, $1, '-', $3, &@2, &@$);
+arg: arg '*' arg	1954		$$ = call_bin_op(p, $1, '*', $3, &@2, &@$);
+arg: arg '/' arg	1958		$$ = call_bin_op(p, $1, '/', $3, &@2, &@$);
+arg: arg '%' arg	1962		$$ = call_bin_op(p, $1, '%', $3, &@2, &@$);
+arg: arg tPOW arg	1966		$$ = call_bin_op(p, $1, idPow, $3, &@2, &@$);
+arg: tUMINUS_NUM simple_numeric tPOW arg	1970		$$ = call_uni_op(p, call_bin_op(p, $2, idPow, $4, &@2, &@$), idUMinus, &@1, &@$);
+arg: tUPLUS arg	1974		$$ = call_uni_op(p, $2, idUPlus, &@1, &@$);
+arg: tUMINUS arg	1978		$$ = call_uni_op(p, $2, idUMinus, &@1, &@$);
+arg: arg '|' arg	1982		$$ = call_bin_op(p, $1, '|', $3, &@2, &@$);
+arg: arg '^' arg	1986		$$ = call_bin_op(p, $1, '^', $3, &@2, &@$);
+arg: arg '&' arg	1990		$$ = call_bin_op(p, $1, '&', $3, &@2, &@$);
+arg: arg tCMP arg	1994		$$ = call_bin_op(p, $1, idCmp, $3, &@2, &@$);
+arg: arg tEQ arg	1999		$$ = call_bin_op(p, $1, idEq, $3, &@2, &@$);
+arg: arg tEQQ arg	2003		$$ = call_bin_op(p, $1, idEqq, $3, &@2, &@$);
+arg: arg tNEQ arg	2007		$$ = call_bin_op(p, $1, idNeq, $3, &@2, &@$);
+arg: arg tMATCH arg	2011	error	$$ = match_op(p, $1, $3, &@2, &@$);
+arg: arg tNMATCH arg	2015		$$ = call_bin_op(p, $1, idNeqTilde, $3, &@2, &@$);
+arg: '!' arg	2019		$$ = call_uni_op(p, method_cond(p, $2, &@2), '!', &@1, &@$);
+arg: '~' arg	2023		$$ = call_uni_op(p, $2, '~', &@1, &@$);
+arg: arg tLSHFT arg	2027		$$ = call_bin_op(p, $1, idLTLT, $3, &@2, &@$);
+arg: arg tRSHFT arg	2031		$$ = call_bin_op(p, $1, idGTGT, $3, &@2, &@$);
+arg: arg tANDOP arg	2035		$$ = logop(p, idANDOP, $1, $3, &@2, &@$);
+arg: arg tOROP arg	2039		$$ = logop(p, idOROP, $1, $3, &@2, &@$);
+$@: 	2043	ctxt	p->in_defined = 1;
+arg: keyword_defined opt_nl $@ arg	2043	ctxt	p->in_defined = 0;
+arg: arg '?' arg opt_nl ':' arg	2048	error	/*%%%*/
+arg: primary	2057		$$ = $1;
+relop: '>'	2063		$$ = '>';
+relop: '<'	2064		$$ = '<';
+relop: tGEQ	2065		$$ = idGE;
+relop: tLEQ	2066		$$ = idLE;
+rel_expr: arg relop arg	2069		$$ = call_bin_op(p, $1, $2, $3, &@2, &@$);
+rel_expr: rel_expr relop arg	2073		rb_warning1("comparison '%s' after comparison", WARN_ID($2));
+arg_value: arg	2080	error	value_expr($1);
+aref_args: args trailer	2088		$$ = $1;
+aref_args: args ',' assocs trailer	2092		/*%%%*/
+aref_args: assocs trailer	2099		/*%%%*/
+arg_rhs: arg	2108	error	value_expr($1);
+arg_rhs: arg modifier_rescue arg	2113	error	/*%%%*/
+paren_args: '(' opt_call_args rparen	2124		/*%%%*/
+opt_call_args: args ','	2139		$$ = $1;
+opt_call_args: args ',' assocs ','	2143		/*%%%*/
+opt_call_args: assocs ','	2150		/*%%%*/
+call_args: command	2159	error	/*%%%*/
+call_args: args opt_block_arg	2167		/*%%%*/
+call_args: assocs opt_block_arg	2174		/*%%%*/
+call_args: args ',' assocs opt_block_arg	2182		/*%%%*/
+$@: 	2194	cond_cmdarg	/* If call_args starts with a open paren '(' or '[',
+command_args: $@ call_args	2194	cond_cmdarg	/* call_args can be followed by tLBRACE_ARG (that does CMDARG_PUSH(0) in the lexer)
+block_arg: tAMPER arg_value	2231		/*%%%*/
+opt_block_arg: ',' block_arg	2240		$$ = $2;
+opt_block_arg: none	2244		$$ = 0;
+args: arg_value	2250		/*%%%*/
+args: tSTAR arg_value	2257		/*%%%*/
+args: args ',' arg_value	2264		/*%%%*/
+args: args ',' tSTAR arg_value	2271		/*%%%*/
+mrhs: args ',' arg_value	2284		/*%%%*/
+mrhs: args ',' tSTAR arg_value	2291		/*%%%*/
+mrhs: tSTAR arg_value	2298		/*%%%*/
+primary: tFID	2317		/*%%%*/
+$@: 	2325	cond_cmdarg	CMDARG_PUSH(0);
+primary: k_begin $@ bodystmt k_end	2324	cond_cmdarg	CMDARG_POP();
+$@: 	2339	lex_state	SET_LEX_STATE(EXPR_ENDARG);
+primary: tLPAREN_ARG $@ rparen	2339		/*%%%*/
+$@: 	2346	lex_state	SET_LEX_STATE(EXPR_ENDARG);
+primary: tLPAREN_ARG stmt $@ rparen	2346		/*%%%*/
+primary: tLPAREN compstmt ')'	2353		/*%%%*/
+primary: primary_value tCOLON2 tCONSTANT	2360		/*%%%*/
+primary: tCOLON3 tCONSTANT	2367		/*%%%*/
+primary: tLBRACK aref_args ']'	2374		/*%%%*/
+primary: tLBRACE assoc_list '}'	2381		/*%%%*/
+primary: k_return	2389		/*%%%*/
+primary: keyword_yield '(' call_args rparen	2396		/*%%%*/
+primary: keyword_yield '(' rparen	2403		/*%%%*/
+primary: keyword_yield	2410		/*%%%*/
+$@: 	2417	ctxt	p->in_defined = 1;
+primary: keyword_defined opt_nl '(' $@ expr rparen	2417	ctxt	p->in_defined = 0;
+primary: keyword_not '(' expr rparen	2422		$$ = call_uni_op(p, method_cond(p, $3, &@3), METHOD_NOT, &@1, &@$);
+primary: keyword_not '(' rparen	2426		$$ = call_uni_op(p, method_cond(p, new_nil(&@2), &@2), METHOD_NOT, &@1, &@$);
+primary: fcall brace_block	2430		/*%%%*/
+primary: method_call brace_block	2438		/*%%%*/
+$@: 	2447		token_info_push(p, "->", &@1);
+primary: tLAMBDA $@ lambda	2446		$$ = $3;
+primary: k_if expr_value then compstmt if_tail k_end	2457		/*%%%*/
+primary: k_unless expr_value then compstmt opt_else k_end	2468		/*%%%*/
+primary: k_while expr_value_do compstmt k_end	2479		/*%%%*/
+primary: k_until expr_value_do compstmt k_end	2489		/*%%%*/
+primary: k_case expr_value opt_terms case_body k_end	2499		/*%%%*/
+primary: k_case opt_terms case_body k_end	2509		/*%%%*/
+primary: k_for for_var keyword_in expr_value_do compstmt k_end	2516		/*%%%*/
+$@: 	2562	scope,ctxt,error	if (p->in_def) {
+primary: k_class cpath superclass $@ bodystmt k_end	2561	scope,ctxt	/*%%%*/
+@: 	2585	scope,ctxt	$<num>$ = (p->in_class << 1) | p->in_def;
+primary: k_class tLSHFT expr @ term bodystmt k_end	2584	scope,ctxt	/*%%%*/
+$@: 	2607	scope,ctxt,error	if (p->in_def) {
+primary: k_module cpath $@ bodystmt k_end	2606	scope,ctxt	/*%%%*/
+@: 	2630	scope	local_push(p, 0);
+@: 	2635	ctxt	$<num>$ = p->in_def;
+primary: k_def fname @ @ f_arglist bodystmt k_end	2629	scope,ctxt	/*%%%*/
+@: 	2655	lex_state	SET_LEX_STATE(EXPR_FNAME);
+@: 	2656	lex_state,scope,ctxt	$<num>4 = p->in_def;
+primary: k_def singleton dot_or_colon @ fname @ f_arglist bodystmt k_end	2655	scope,ctxt	/*%%%*/
+primary: keyword_break	2680		/*%%%*/
+primary: keyword_next	2687		/*%%%*/
+primary: keyword_redo	2694		/*%%%*/
+primary: keyword_retry	2701		/*%%%*/
+primary_value: primary	2710	error	value_expr($1);
+k_begin: keyword_begin	2717		token_info_push(p, "begin", &@$);
+k_if: keyword_if	2723		token_info_push(p, "if", &@$);
+k_unless: keyword_unless	2729		token_info_push(p, "unless", &@$);
+k_while: keyword_while	2735		token_info_push(p, "while", &@$);
+k_until: keyword_until	2741		token_info_push(p, "until", &@$);
+k_case: keyword_case	2747		token_info_push(p, "case", &@$);
+k_for: keyword_for	2753		token_info_push(p, "for", &@$);
+k_class: keyword_class	2759		token_info_push(p, "class", &@$);
+k_module: keyword_module	2765		token_info_push(p, "module", &@$);
+k_def: keyword_def	2771		token_info_push(p, "def", &@$);
+k_do: keyword_do	2777		token_info_push(p, "do", &@$);
+k_do_block: keyword_do_block	2783		token_info_push(p, "do", &@$);
+k_rescue: keyword_rescue	2789		token_info_warn(p, "rescue", p->token_info, 1, &@$);
+k_ensure: keyword_ensure	2795		token_info_warn(p, "ensure", p->token_info, 1, &@$);
+k_when: keyword_when	2801		token_info_warn(p, "when", p->token_info, 0, &@$);
+k_else: keyword_else	2807		token_info *ptinfo_beg = p->token_info;
+k_elsif: keyword_elsif	2815		token_info_warn(p, "elsif", p->token_info, 1, &@$);
+k_end: keyword_end	2821		token_info_pop(p, "end", &@$);
+k_return: keyword_return	2827	ctxt,error	if (p->in_class && !p->in_def && !dyna_in_block(p))
+if_tail: k_elsif expr_value then compstmt if_tail	2844		/*%%%*/
+opt_else: k_else compstmt	2857		/*%%%*/
+f_marg: f_norm_arg	2870	scope	/*%%%*/
+f_marg: tLPAREN f_margs rparen	2877		/*%%%*/
+f_marg_list: f_marg	2886		/*%%%*/
+f_marg_list: f_marg_list ',' f_marg	2893		/*%%%*/
+f_margs: f_marg_list	2902		/*%%%*/
+f_margs: f_marg_list ',' tSTAR f_norm_arg	2909	scope	/*%%%*/
+f_margs: f_marg_list ',' tSTAR f_norm_arg ',' f_marg_list	2916	scope	/*%%%*/
+f_margs: f_marg_list ',' tSTAR	2923		/*%%%*/
+f_margs: f_marg_list ',' tSTAR ',' f_marg_list	2930		/*%%%*/
+f_margs: tSTAR f_norm_arg	2937	scope	/*%%%*/
+f_margs: tSTAR f_norm_arg ',' f_marg_list	2944	scope	/*%%%*/
+f_margs: tSTAR	2951		/*%%%*/
+f_margs: tSTAR ',' f_marg_list	2958		/*%%%*/
+block_args_tail: f_block_kwarg ',' f_kwrest opt_f_block_arg	2968		$$ = new_args_tail(p, $1, $3, $4, &@3);
+block_args_tail: f_block_kwarg opt_f_block_arg	2972		$$ = new_args_tail(p, $1, Qnone, $2, &@1);
+block_args_tail: f_kwrest opt_f_block_arg	2976		$$ = new_args_tail(p, Qnone, $1, $2, &@1);
+block_args_tail: f_block_arg	2980		$$ = new_args_tail(p, Qnone, Qnone, $1, &@1);
+opt_block_args_tail: ',' block_args_tail	2986		$$ = $2;
+opt_block_args_tail: 	2991		$$ = new_args_tail(p, Qnone, Qnone, Qnone, &@0);
+block_param: f_arg ',' f_block_optarg ',' f_rest_arg opt_block_args_tail	2996		$$ = new_args(p, $1, $3, $5, Qnone, $6, &@$);
+block_param: f_arg ',' f_block_optarg ',' f_rest_arg ',' f_arg opt_block_args_tail	3000		$$ = new_args(p, $1, $3, $5, $7, $8, &@$);
+block_param: f_arg ',' f_block_optarg opt_block_args_tail	3004		$$ = new_args(p, $1, $3, Qnone, Qnone, $4, &@$);
+block_param: f_arg ',' f_block_optarg ',' f_arg opt_block_args_tail	3008		$$ = new_args(p, $1, $3, Qnone, $5, $6, &@$);
+block_param: f_arg ',' f_rest_arg opt_block_args_tail	3012		$$ = new_args(p, $1, Qnone, $3, Qnone, $4, &@$);
+block_param: f_arg ','	3016		/*%%%*/
+block_param: f_arg ',' f_rest_arg ',' f_arg opt_block_args_tail	3025		$$ = new_args(p, $1, Qnone, $3, $5, $6, &@$);
+block_param: f_arg opt_block_args_tail	3029		$$ = new_args(p, $1, Qnone, Qnone, Qnone, $2, &@$);
+block_param: f_block_optarg ',' f_rest_arg opt_block_args_tail	3033		$$ = new_args(p, Qnone, $1, $3, Qnone, $4, &@$);
+block_param: f_block_optarg ',' f_rest_arg ',' f_arg opt_block_args_tail	3037		$$ = new_args(p, Qnone, $1, $3, $5, $6, &@$);
+block_param: f_block_optarg opt_block_args_tail	3041		$$ = new_args(p, Qnone, $1, Qnone, Qnone, $2, &@$);
+block_param: f_block_optarg ',' f_arg opt_block_args_tail	3045		$$ = new_args(p, Qnone, $1, Qnone, $3, $4, &@$);
+block_param: f_rest_arg opt_block_args_tail	3049		$$ = new_args(p, Qnone, Qnone, $1, Qnone, $2, &@$);
+block_param: f_rest_arg ',' f_arg opt_block_args_tail	3053		$$ = new_args(p, Qnone, Qnone, $1, $3, $4, &@$);
+block_param: block_args_tail	3057		$$ = new_args(p, Qnone, Qnone, Qnone, Qnone, $1, &@$);
+opt_block_param: block_param_def	3064	lexer_field	p->command_start = TRUE;
+block_param_def: '|' opt_bv_decl '|'	3070		p->cur_arg = 0;
+block_param_def: tOROP	3078		/*%%%*/
+block_param_def: '|' block_param opt_bv_decl '|'	3085		p->cur_arg = 0;
+opt_bv_decl: opt_nl	3096		$$ = 0;
+opt_bv_decl: opt_nl ';' bv_decls opt_nl	3100		/*%%%*/
+bvar: tIDENTIFIER	3115	scope	new_bv(p, get_id($1));
+bvar: f_bad_arg	3120		$$ = 0;
+@: 	3126	scope	$<vars>$ = dyna_push(p);
+@: 	3129	lexer_field	$<num>$ = p->lex.lpar_beg;
+$@: 	3134	cond_cmdarg	CMDARG_PUSH(0);
+lambda: @ @ f_larglist $@ lambda_body	3126	cond_cmdarg,scope,lexer_field	p->lex.lpar_beg = $<num>2;
+f_larglist: '(' f_args opt_bv_decl ')'	3154		/*%%%*/
+f_larglist: f_args	3161		$$ = $1;
+lambda_body: tLAMBEG compstmt '}'	3167		token_info_pop(p, "}", &@3);
+lambda_body: keyword_do_LAMBDA bodystmt k_end	3172		$$ = $2;
+do_block: k_do_block do_body k_end	3178		$$ = $2;
+block_call: command do_block	3188	error	/*%%%*/
+block_call: block_call call_op2 operation2 opt_paren_args	3202		/*%%%*/
+block_call: block_call call_op2 operation2 opt_paren_args brace_block	3209		/*%%%*/
+block_call: block_call call_op2 operation2 command_args do_block	3216		/*%%%*/
+method_call: fcall paren_args	3225		/*%%%*/
+method_call: primary_value call_op operation2 opt_paren_args	3234		/*%%%*/
+method_call: primary_value tCOLON2 operation2 paren_args	3242		/*%%%*/
+method_call: primary_value tCOLON2 operation3	3250		/*%%%*/
+method_call: primary_value call_op paren_args	3257		/*%%%*/
+method_call: primary_value tCOLON2 paren_args	3265		/*%%%*/
+method_call: keyword_super paren_args	3273		/*%%%*/
+method_call: keyword_super	3280		/*%%%*/
+method_call: primary_value '[' opt_call_args rbracket	3287		/*%%%*/
+brace_block: '{' brace_body '}'	3300		$$ = $2;
+brace_block: k_do do_body k_end	3308		$$ = $2;
+@: 	3318	scope	$<vars>$ = dyna_push(p);
+brace_body: @ opt_block_param compstmt	3318	scope	/*%%%*/
+@: 	3329	scope	$<vars>$ = dyna_push(p);
+$@: 	3330	cond_cmdarg	CMDARG_PUSH(0);
+do_body: @ $@ opt_block_param bodystmt	3329	cond_cmdarg,scope	/*%%%*/
+case_body: k_when args then compstmt cases	3342		/*%%%*/
+opt_rescue: k_rescue exc_list exc_var then compstmt opt_rescue	3358		/*%%%*/
+exc_list: arg_value	3373		/*%%%*/
+exc_list: mrhs	3380		/*%%%*/
+exc_var: tASSOC lhs	3390		$$ = $2;
+opt_ensure: k_ensure compstmt	3397		/*%%%*/
+literal: symbol	3408		/*%%%*/
+strings: string	3418		/*%%%*/
+string: string string1	3436		/*%%%*/
+string1: tSTRING_BEG string_contents tSTRING_END	3445		/*%%%*/
+xstring: tXSTRING_BEG xstring_contents tSTRING_END	3455		/*%%%*/
+regexp: tREGEXP_BEG regexp_contents tREGEXP_END	3464		$$ = new_regexp(p, $2, $3, &@$);
+words: tWORDS_BEG ' ' word_list tSTRING_END	3470		/*%%%*/
+word_list: 	3480		/*%%%*/
+word_list: word_list word ' '	3486		/*%%%*/
+word: word string_content	3497		/*%%%*/
+symbols: tSYMBOLS_BEG ' ' symbol_list tSTRING_END	3506		/*%%%*/
+symbol_list: 	3516		/*%%%*/
+symbol_list: symbol_list word ' '	3522		/*%%%*/
+qwords: tQWORDS_BEG ' ' qword_list tSTRING_END	3531		/*%%%*/
+qsymbols: tQSYMBOLS_BEG ' ' qsym_list tSTRING_END	3540		/*%%%*/
+qword_list: 	3550		/*%%%*/
+qword_list: qword_list tSTRING_CONTENT ' '	3556		/*%%%*/
+qsym_list: 	3566		/*%%%*/
+qsym_list: qsym_list tSTRING_CONTENT ' '	3572		/*%%%*/
+string_contents: 	3582		/*%%%*/
+string_contents: string_contents string_content	3588		/*%%%*/
+xstring_contents: 	3598		/*%%%*/
+xstring_contents: xstring_contents string_content	3604		/*%%%*/
+regexp_contents: 	3614		/*%%%*/
+regexp_contents: regexp_contents string_content	3624		/*%%%*/
+@: 	3667	lex_state	/* need to backup p->lex.strterm so that a string literal `%&foo,#$&,bar&` can be parsed */
+string_content: tSTRING_DVAR @ string_dvar	3666		p->lex.strterm = $<strterm>2;
+$@: 	3683	cond_cmdarg	CMDARG_PUSH(0);
+@: 	3687		/* need to backup p->lex.strterm so that a string literal `%!foo,#{ !0 },bar!` can be parsed */
+@: 	3692	lex_state	$<num>$ = p->lex.state;
+@: 	3696	lexer_field	$<num>$ = p->lex.brace_nest;
+@: 	3700		$<num>$ = p->heredoc_indent;
+string_content: tSTRING_DBEG $@ @ @ @ @ compstmt tSTRING_DEND	3682	lex_state,cond_cmdarg,lexer_field	COND_POP();
+string_dvar: tGVAR	3721		/*%%%*/
+string_dvar: tIVAR	3728		/*%%%*/
+string_dvar: tCVAR	3735		/*%%%*/
+symbol: tSYMBEG sym	3745	lex_state	SET_LEX_STATE(EXPR_END);
+dsym: tSYMBEG string_contents tSTRING_END	3761	lex_state	SET_LEX_STATE(EXPR_END);
+numeric: tUMINUS_NUM simple_numeric	3772		/*%%%*/
+keyword_variable: keyword_nil	3795		$$ = KWD2EID(nil, $1);
+keyword_variable: keyword_self	3796		$$ = KWD2EID(self, $1);
+keyword_variable: keyword_true	3797		$$ = KWD2EID(true, $1);
+keyword_variable: keyword_false	3798		$$ = KWD2EID(false, $1);
+keyword_variable: keyword__FILE__	3799		$$ = KWD2EID(_FILE__, $1);
+keyword_variable: keyword__LINE__	3800		$$ = KWD2EID(_LINE__, $1);
+keyword_variable: keyword__ENCODING__	3801		$$ = KWD2EID(_ENCODING__, $1);
+var_ref: user_variable	3804		/*%%%*/
+var_ref: keyword_variable	3817		/*%%%*/
+var_lhs: user_variable	3826	scope	/*%%%*/
+var_lhs: keyword_variable	3833	scope	/*%%%*/
+$@: 	3847	lex_state,lexer_field	SET_LEX_STATE(EXPR_BEG);
+superclass: '<' $@ expr_value term	3846		$$ = $3;
+superclass: 	3856		/*%%%*/
+f_arglist: '(' f_args rparen	3864	lex_state,lexer_field	/*%%%*/
+@: 	3873	lex_state,ctxt	$<num>$ = p->in_kwarg;
+f_arglist: @ f_args term	3873	lex_state,ctxt,lexer_field	p->in_kwarg = !!$<num>1;
+args_tail: f_kwarg ',' f_kwrest opt_f_block_arg	3887		$$ = new_args_tail(p, $1, $3, $4, &@3);
+args_tail: f_kwarg opt_f_block_arg	3891		$$ = new_args_tail(p, $1, Qnone, $2, &@1);
+args_tail: f_kwrest opt_f_block_arg	3895		$$ = new_args_tail(p, Qnone, $1, $2, &@1);
+args_tail: f_block_arg	3899		$$ = new_args_tail(p, Qnone, Qnone, $1, &@1);
+opt_args_tail: ',' args_tail	3905		$$ = $2;
+opt_args_tail: 	3910		$$ = new_args_tail(p, Qnone, Qnone, Qnone, &@0);
+f_args: f_arg ',' f_optarg ',' f_rest_arg opt_args_tail	3915		$$ = new_args(p, $1, $3, $5, Qnone, $6, &@$);
+f_args: f_arg ',' f_optarg ',' f_rest_arg ',' f_arg opt_args_tail	3919		$$ = new_args(p, $1, $3, $5, $7, $8, &@$);
+f_args: f_arg ',' f_optarg opt_args_tail	3923		$$ = new_args(p, $1, $3, Qnone, Qnone, $4, &@$);
+f_args: f_arg ',' f_optarg ',' f_arg opt_args_tail	3927		$$ = new_args(p, $1, $3, Qnone, $5, $6, &@$);
+f_args: f_arg ',' f_rest_arg opt_args_tail	3931		$$ = new_args(p, $1, Qnone, $3, Qnone, $4, &@$);
+f_args: f_arg ',' f_rest_arg ',' f_arg opt_args_tail	3935		$$ = new_args(p, $1, Qnone, $3, $5, $6, &@$);
+f_args: f_arg opt_args_tail	3939		$$ = new_args(p, $1, Qnone, Qnone, Qnone, $2, &@$);
+f_args: f_optarg ',' f_rest_arg opt_args_tail	3943		$$ = new_args(p, Qnone, $1, $3, Qnone, $4, &@$);
+f_args: f_optarg ',' f_rest_arg ',' f_arg opt_args_tail	3947		$$ = new_args(p, Qnone, $1, $3, $5, $6, &@$);
+f_args: f_optarg opt_args_tail	3951		$$ = new_args(p, Qnone, $1, Qnone, Qnone, $2, &@$);
+f_args: f_optarg ',' f_arg opt_args_tail	3955		$$ = new_args(p, Qnone, $1, Qnone, $3, $4, &@$);
+f_args: f_rest_arg opt_args_tail	3959		$$ = new_args(p, Qnone, Qnone, $1, Qnone, $2, &@$);
+f_args: f_rest_arg ',' f_arg opt_args_tail	3963		$$ = new_args(p, Qnone, Qnone, $1, $3, $4, &@$);
+f_args: args_tail	3967		$$ = new_args(p, Qnone, Qnone, Qnone, Qnone, $1, &@$);
+f_args: 	3972		$$ = new_args_tail(p, Qnone, Qnone, Qnone, &@0);
+f_bad_arg: tCONSTANT	3978	error	/*%%%*/
+f_bad_arg: tIVAR	3986	error	/*%%%*/
+f_bad_arg: tGVAR	3994	error	/*%%%*/
+f_bad_arg: tCVAR	4002	error	/*%%%*/
+f_norm_arg: tIDENTIFIER	4013		formal_argument(p, get_id($1));
+f_arg_asgn: f_norm_arg	4020	scope	ID id = get_id($1);
+f_arg_item: f_arg_asgn	4029		p->cur_arg = 0;
+f_arg_item: tLPAREN f_margs rparen	4037	scope	ID tid = internal_id(p);
+f_arg: f_arg ',' f_arg_item	4062		/*%%%*/
+f_label: tLABEL	4075	scope	ID id = get_id($1);
+f_kw: f_label arg_value	4084	scope	p->cur_arg = 0;
+f_kw: f_label	4092	scope	p->cur_arg = 0;
+f_block_kw: f_label primary_value	4102	scope	/*%%%*/
+f_block_kw: f_label	4109	scope	/*%%%*/
+f_block_kwarg: f_block_kw	4118		/*%%%*/
+f_block_kwarg: f_block_kwarg ',' f_block_kw	4125		/*%%%*/
+f_kwarg: f_kw	4135		/*%%%*/
+f_kwarg: f_kwarg ',' f_kw	4142		/*%%%*/
+f_kwrest: kwrest_mark tIDENTIFIER	4155	scope	arg_var(p, shadowing_lvar(p, get_id($2)));
+f_kwrest: kwrest_mark	4163	scope	/*%%%*/
+f_opt: f_arg_asgn '=' arg_value	4173	scope	p->cur_arg = 0;
+f_block_opt: f_arg_asgn '=' primary_value	4183	scope	p->cur_arg = 0;
+f_block_optarg: f_block_opt	4193		/*%%%*/
+f_block_optarg: f_block_optarg ',' f_block_opt	4200		/*%%%*/
+f_optarg: f_opt	4209		/*%%%*/
+f_optarg: f_optarg ',' f_opt	4216		/*%%%*/
+f_rest_arg: restarg_mark tIDENTIFIER	4229	scope	arg_var(p, shadowing_lvar(p, get_id($2)));
+f_rest_arg: restarg_mark	4237	scope	/*%%%*/
+f_block_arg: blkarg_mark tIDENTIFIER	4251	scope	arg_var(p, shadowing_lvar(p, get_id($2)));
+opt_f_block_arg: ',' f_block_arg	4261		$$ = $2;
+opt_f_block_arg: none	4265		/*%%%*/
+singleton: var_ref	4274	error	value_expr($1);
+$@: 	4279	lex_state	SET_LEX_STATE(EXPR_BEG);
+singleton: '(' $@ expr rparen	4279	error	/*%%%*/
+assoc_list: assocs trailer	4304		/*%%%*/
+assocs: assocs ',' assoc	4315		/*%%%*/
+assoc: arg_value tASSOC arg_value	4338		/*%%%*/
+assoc: tLABEL arg_value	4349		/*%%%*/
+assoc: tSTRING_BEG string_contents tLABEL_END arg_value	4356		/*%%%*/
+assoc: tDSTAR arg_value	4364		/*%%%*/
+term: ';'	4424		yyerrok;token_flush(p);
+term: '\n'	4425		token_flush(p);
+terms: terms ';'	4429		yyerrok;
+none: 	4433		$$ = Qnull;

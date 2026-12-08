@@ -1,0 +1,237 @@
+---
+spike-01:
+  source: x = 1
+  since: '2.5'
+  until:
+spike-02:
+  source: 'def f(a, b = 1, *c, d:, e: 2, **f, &g); end'
+  since: '2.5'
+  until:
+spike-03:
+  source: foo(1, 2) { |x| x }
+  since: '2.5'
+  until:
+spike-04:
+  source: "[1, 2].map do |x| x * 2 end"
+  since: '2.5'
+  until:
+spike-05:
+  source: a = %w[a b c]; b = %i[x y]; c = %w[]; d = %W[a#{1}b c]
+  since: '2.5'
+  until:
+spike-06:
+  source: 'h = { a: 1, "b": 2, :c => 3 }'
+  since: '2.5'
+  until:
+spike-07:
+  source: s = "a#{b}c" 'd'
+  since: '2.5'
+  until:
+spike-08:
+  source: |-
+    t = <<~EOS
+      hi #{x}
+    EOS
+    u = 1
+  since: '2.5'
+  until:
+spike-09:
+  source: x&.y
+  since: '2.5'
+  until:
+spike-10:
+  source: |-
+    begin
+      1
+    rescue ArgumentError => e
+      2
+    else
+      3
+    ensure
+      4
+    end
+  since: '2.5'
+  until:
+spike-11:
+  source: case x when 1 then :a else :b end
+  since: '2.5'
+  until:
+spike-12:
+  source: f = ->(x) { x }; g = -> do 1 end
+  since: '2.5'
+  until:
+spike-13:
+  source: 'a ? b : c'
+  since: '2.5'
+  until:
+spike-14:
+  source: |-
+    [1].each do |x|
+      x
+    rescue
+      nil
+    end
+  since: '2.5'
+  until:
+spike-15:
+  source: r = /re#{x}/i
+  since: '2.5'
+  until:
+spike-16:
+  source: "::Foo::Bar"
+  since: '2.5'
+  until:
+spike-17:
+  source: x = y rescue nil
+  since: '2.5'
+  until:
+spike-18:
+  source: puts -1
+  since: '2.5'
+  until:
+spike-19:
+  source: foo.()
+  since: '2.5'
+  until:
+spike-20:
+  source: obj.foo = 1 if x
+  since: '2.5'
+  until:
+spike-21:
+  source: s = :"sym#{1}"; c = ?a
+  since: '2.5'
+  until:
+spike-22:
+  source: |-
+    alias foo bar
+    class << self; def ==(o) end; end
+  since: '2.5'
+  until:
+spike-23:
+  source: p(*a, **h, &b)
+  since: '2.5'
+  until:
+spike-24:
+  source: while x do end; until y; end; for a in b do end
+  since: '2.5'
+  until:
+spike-25:
+  source: foo bar do end
+  since: '2.5'
+  until:
+spike-26:
+  source: x = `ls`
+  since: '2.5'
+  until:
+spike-27:
+  source: |-
+    BEGIN { }
+    puts 1
+    __END__
+    garbage (
+  since: '2.5'
+  until:
+spike-28:
+  source: module A; class B < C; end; end
+  since: '2.5'
+  until:
+spike-29:
+  source: x = (1..)
+  since: '2.6'
+  until:
+spike-30:
+  source: x = (..1)
+  since: '2.7'
+  until:
+spike-31:
+  source: |-
+    case x
+    in [a, b] then 1
+    end
+  since: '2.7'
+  until:
+spike-32:
+  source: def f(...); g(...); end
+  since: '2.7'
+  until:
+spike-33:
+  source: def f(...) = g(...)
+  since: '3.0'
+  until:
+spike-34:
+  source: def f = 1
+  since: '3.0'
+  until:
+spike-35:
+  source: 1 => y
+  since: '3.0'
+  until:
+spike-36:
+  source: def f(**nil); end
+  since: '2.7'
+  until:
+spike-37:
+  source: def f(&) = g(&)
+  since: '3.1'
+  until:
+spike-38:
+  source: h = {x:}
+  since: '3.1'
+  until:
+spike-39:
+  source: def f(*) = g(*)
+  since: '3.2'
+  until:
+spike-40:
+  source: foo(x:)
+  since: '3.1'
+  until:
+spike-41:
+  source: |-
+    case 1
+    in ^(1 + 1) then 2
+    end
+  since: '3.1'
+  until:
+spike-42:
+  source: def f = puts "x"
+  since: '3.1'
+  until:
+spike-43:
+  source: "[1].map { _1 }"
+  since: '2.5'
+  until:
+spike-44:
+  source: "[1].map { it }"
+  since: '2.5'
+  until:
+spike-45:
+  source: x = (
+  since:
+  until:
+spike-46:
+  source: def
+  since:
+  until:
+spike-47:
+  source: def g(a, ...); h(a, ...); end
+  since: '2.7'
+  until:
+spike-48:
+  source: |-
+    case [1, 2, 3]
+    in [*, 2, *] then 1
+    end
+  since: '3.0'
+  until:
+spike-49:
+  source: |-
+    case {a: 1}
+    in {a: Integer => n} then n
+    end
+  since: '2.7'
+  until:
+spike-50:
+  source: def f(**) = g(**)
+  since: '3.2'
+  until:

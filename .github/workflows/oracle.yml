@@ -1,0 +1,94 @@
+name: CRuby oracle
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  SYNTRIX_PRISM_VERSION: "2.1.0"
+
+jobs:
+  corpus:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+      - run: bundle exec rake corpus:build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: corpus
+          path: corpus/generated
+          if-no-files-found: error
+
+  oracle:
+    needs: corpus
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ruby: "2.5.9"
+            target: "2.5"
+          - ruby: "2.6.10"
+            target: "2.6"
+          - ruby: "2.7.8"
+            target: "2.7"
+          - ruby: "3.0.7"
+            target: "3.0"
+          - ruby: "3.1.7"
+            target: "3.1"
+          - ruby: "3.2.11"
+            target: "3.2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: corpus
+          path: corpus/generated
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler: none
+      - env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -p results
+          ruby --disable-gems tools/oracle.rb corpus/generated > "results/${TARGET}.tsv"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oracle-${{ matrix.target }}
+          path: results/*.tsv
+          if-no-files-found: error
+
+  compare:
+    needs: oracle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: corpus
+          path: corpus/generated
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: oracle-*
+          path: tmp/oracle/results
+          merge-multiple: true
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+      - run: bundle exec rake oracle:compare

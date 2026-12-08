@@ -1,0 +1,67 @@
+# frozen_string_literal: true
+
+require_relative "compile_checks"
+
+module Syntrix
+  module NativeBackend
+    REFERENCE = "4.0.10"
+
+    def self.parse(source, version, trace: nil, features: nil)
+      table = Table.fetch(version)
+      lexer = Lexer.new(source, version: version, trace: trace)
+      actions = Actions.new(lexer)
+      reduce = if features
+        features.scope = lexer.scope
+        ->(rule) do
+          features.call(rule)
+          actions.call(rule)
+        end
+      else
+        actions
+      end
+      Parser.new(table, trace: trace, reduce: reduce).parse(lexer)
+    end
+
+    def self.check(source, version)
+      series = version.split(".", 3).first(2).join(".")
+      features = NativeFeatures.new(series, warnings_only: true)
+      outcome = parse(source, version, features: features)
+      warnings = features.hits.map { |hit| Diagnostic.for_rule(hit, series) }
+      if outcome.verdict == :valid
+        violation = CompileChecks.check(outcome.value, VersionProfile.new(version))
+        return Result.new(verdict: :valid, diagnostics: warnings) unless violation
+
+        diagnostic = Diagnostic.at(violation.location, code: "SX-E004", severity: :error, message: violation.message)
+        return Result.new(verdict: :invalid, diagnostics: [diagnostic, *warnings])
+      end
+
+      location = outcome.token&.location
+      table = Table.fetch(version)
+      symbol = outcome.token&.symbol
+      terminal = symbol && table.terms[symbol]
+      name = terminal ? table.names.fetch(terminal) : symbol || "end of input"
+      expected_names = outcome.expected.map { |expected| table.names.fetch(table.terms.fetch(expected)) }
+      hit = explain(source, series, location) if outcome.verdict == :invalid && series < "4.0"
+      diagnostic = hit ? Diagnostic.for_rule(hit, series, expected: outcome.expected, expected_names: expected_names) : Diagnostic.at(location,
+        code: outcome.verdict == :invalid ? "SX-E001" : "SX-E900", severity: :error,
+        message: "Unexpected #{name} in Ruby #{version}", expected: outcome.expected,
+        expected_names: expected_names)
+      Result.new(verdict: outcome.verdict, diagnostics: [diagnostic, *warnings])
+    rescue Lexer::LexError, Actions::SemanticError => error
+      code = error.is_a?(Lexer::LexError) ? "SX-E002" : "SX-E004"
+      hit = explain(source, series, error.location) if error.message == "void value expression" && series == "2.5"
+      diagnostic = hit ? Diagnostic.for_rule(hit, series) :
+        Diagnostic.at(error.location, code: code, severity: :error, message: error.message)
+      Result.new(verdict: :invalid, diagnostics: [diagnostic])
+    end
+
+    def self.explain(source, series, rejected)
+      features = NativeFeatures.new(series)
+      parse(source, REFERENCE, features: features)
+      Rules.explanation(features.hits, rejected)
+    rescue Lexer::LexError, Actions::SemanticError
+      Rules.explanation(features.hits, rejected)
+    end
+    private_class_method :explain
+  end
+end
