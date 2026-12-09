@@ -2,7 +2,8 @@
 
 module Syntrix
   class Scope
-    def initialize
+    def initialize(trace: nil)
+      @trace = trace
       @frames = [[{}, true]]
     end
 
@@ -11,6 +12,13 @@ module Syntrix
 
     def define(name)
       @frames.last.first[name] = true
+    end
+
+    def declare(name, parameter: false)
+      return if !parameter && self.defined?(name)
+
+      define(name)
+      @trace << "local\t#{name}" if @trace
     end
 
     def defined_here?(name) = @frames.last.first.key?(name)

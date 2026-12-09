@@ -46,6 +46,11 @@ module Syntrix
       @series = version.split(".").first(2).map(&:to_i).freeze
     end
 
+    def numbered_parameter?(name)
+      name.bytesize == 2 && name.getbyte(0) == 95 && name.getbyte(1).between?(49, 57) &&
+        on?(:lexer_recognizes_numbered_parameters)
+    end
+
     def on?(flag)
       return false if (@series <=> SINCE.fetch(flag)).negative?
 

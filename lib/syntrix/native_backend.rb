@@ -19,7 +19,7 @@ module Syntrix
     def self.parse(source, version, trace: nil, features: nil, tokens: nil, path: "(source)")
       table = Table.fetch(version)
       lexer = Lexer.new(source, version: version, trace: trace)
-      actions = Actions.new(lexer, path: path)
+      actions = Actions.new(lex_state: lexer.lex_state, scope: lexer.scope, profile: lexer.profile, path: path)
       reduce = if features&.active?
         features.scope = lexer.scope
         ->(rule) do

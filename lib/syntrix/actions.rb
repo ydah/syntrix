@@ -163,9 +163,10 @@ module Syntrix
       end
     end
 
-    def initialize(lexer, path: "(source)")
-      @lexer = lexer
-      @lex_state = lexer.lex_state
+    def initialize(lex_state:, scope:, profile:, path: "(source)")
+      @lex_state = lex_state
+      @scope = scope
+      @profile = profile
       @path = path
       @context = [Context.new(:top, nil, 0)]
       @patterns = []
@@ -191,7 +192,7 @@ module Syntrix
 
     private
 
-    attr_reader :lexer, :lex_state
+    attr_reader :lex_state, :scope, :profile
 
     def reduce_program(rule)
       if nested_command_stack?
@@ -353,8 +354,8 @@ module Syntrix
     end
 
     def reduce_keyword_parameters_tail(rule)
-      lexer.define_local("(null)", parameter: true)
-      rule.values.drop(1).each { |name| lexer.define_local(name, parameter: true) if name.is_a?(String) }
+      scope.declare("(null)", parameter: true)
+      rule.values.drop(1).each { |name| scope.declare(name, parameter: true) if name.is_a?(String) }
       default_value(rule)
     end
 
@@ -364,7 +365,7 @@ module Syntrix
 
     def reduce_anonymous_parameter(rule)
       name = { "restarg_mark" => "*", "kwrest_mark" => "**", "blkarg_mark" => "&" }.fetch(rule.signature.split.last)
-      lexer.define_local(name, parameter: true)
+      scope.declare(name, parameter: true)
       name
     end
 
@@ -376,7 +377,7 @@ module Syntrix
 
     def reduce_anonymous_block_argument(rule)
       require_forwarding("&", "no anonymous block parameter", rule.location,
-        separate: lexer.profile.on?(:forward_all_excludes_block_forwarding))
+        separate: profile.on?(:forward_all_excludes_block_forwarding))
       Node.new(:block_pass, nil, [], rule.location)
     end
 
@@ -433,7 +434,7 @@ module Syntrix
 
     def reduce_index_assignment(rule)
       arguments = rule.values[2]
-      if lexer.profile.on?(:parser_rejects_index_assignment_arguments) && arguments.is_a?(Node)
+      if profile.on?(:parser_rejects_index_assignment_arguments) && arguments.is_a?(Node)
         if (keywords = argument_child(arguments, KEYWORD_ARGUMENTS))
           raise SemanticError.new("keyword arg given in index assignment", keywords.location)
         end
@@ -471,7 +472,7 @@ module Syntrix
       symbols = rule.signature.split(" ").drop(1)
       arguments = rule.values[symbols.index { |symbol| ARGUMENT_SYMBOLS.include?(symbol) }]
       super_call = symbols.first == "keyword_super"
-      if argument_child(arguments, %i[block_pass]) && !(super_call && lexer.profile.on?(:super_ignores_block_argument_conflict))
+      if argument_child(arguments, %i[block_pass]) && !(super_call && profile.on?(:super_ignores_block_argument_conflict))
         @block_passing_calls[value] = true
       end
       value
@@ -519,11 +520,11 @@ module Syntrix
 
     def reduce_pattern_keyword_rest(rule)
       name = rule.values.last
-      if lexer.profile.on?(:pattern_checks_captures_in_alternative_operand)
+      if profile.on?(:pattern_checks_captures_in_alternative_operand)
         declare_pattern_local(name, rule.locations.last)
       else
         reserve_numbered_name(name, rule.locations.last)
-        lexer.define_local(name)
+        scope.declare(name)
       end
       Node.new(:pattern_keyword_rest, name, [], rule.locations.last)
     end
@@ -569,7 +570,7 @@ module Syntrix
 
     def reduce_pinned_variable(rule)
       name = rule.values.last
-      unless lexer.scope.defined?(name)
+      unless scope.defined?(name)
         raise SemanticError.new("#{name}: no such local variable", rule.locations.last)
       end
       default_value(rule)
@@ -614,13 +615,13 @@ module Syntrix
     def reduce_block_local_variable(rule)
       name = rule.values.first
       shadowed = validate_parameter(name, rule.location)
-      lexer.define_local(name, parameter: true) unless shadowed
+      scope.declare(name, parameter: true) unless shadowed
       name
     end
 
     def reduce_destructured_parameter(rule)
       name = rule.values.first
-      lexer.define_local(name)
+      scope.declare(name)
       name
     end
 
@@ -645,7 +646,7 @@ module Syntrix
     end
 
     def reduce_destructured_parameter_group(rule)
-      lexer.define_local("(null)", parameter: true)
+      scope.declare("(null)", parameter: true)
       rule.values[1]
     end
 
@@ -688,10 +689,10 @@ module Syntrix
       if left.is_a?(Node) && left.kind == :regexp
         left.value&.names&.each do |name|
           next unless /\A[[:alpha:]_][[:alnum:]_]*\z/.match?(name)
-          next if /\A[[:upper:]]/.match?(name) || Keywords::TABLES.fetch(lexer.profile.version).key?(name)
+          next if /\A[[:upper:]]/.match?(name) || Keywords::TABLES.fetch(profile.version).key?(name)
 
           reserve_numbered_name(name, left.location)
-          lexer.define_local(name)
+          scope.declare(name)
         end
       end
       node(:match, rule)
@@ -1014,13 +1015,13 @@ module Syntrix
           @lex_state.change_stack(:cmdarg, :set, 11178, 0)
         end
       end
-      @lexer.scope.push(closed: closed)
+      scope.push(closed: closed)
       @context << context
     end
 
     def exit_scope
       context = @context.pop
-      @lexer.scope.pop
+      scope.pop
       if context.kind == :block
         @context.last.nested_numbered_location ||= context.numbered_location
       elsif nested_command_stack?
@@ -1031,7 +1032,7 @@ module Syntrix
       end
     end
 
-    def nested_command_stack? = @lexer.profile.on?(:parser_uses_nested_command_stack)
+    def nested_command_stack? = profile.on?(:parser_uses_nested_command_stack)
 
     def argument_child(arguments, kinds)
       return unless arguments.is_a?(Node) && arguments.kind == :arguments
@@ -1077,33 +1078,32 @@ module Syntrix
       return true if %i[class module].include?(kind)
       return false unless kind == :singleton_class
 
-      major, minor = @lexer.profile.version.split(".", 3).map(&:to_i)
+      major, minor = profile.version.split(".", 3).map(&:to_i)
       return false if ([major, minor] <=> [3, 4]).negative?
 
       @context[0...-1].reverse_each.find { |context| context.kind != :block }.kind != :method
     end
 
     def require_forwarding(name, message, location, separate: false)
-      scope = @lexer.scope
       if !scope.defined_in_closed_scope?(name) || (separate && scope.defined_in_closed_scope?("..."))
         raise SemanticError.new(message, location)
       end
 
-      if @lexer.profile.on?(:forwarding_reports_block_conflicts) && scope.defined_in_block?(name)
+      if profile.on?(:forwarding_reports_block_conflicts) && scope.defined_in_block?(name)
         kind = { "&" => "block", "*" => "rest", "**" => "keyword rest" }[name]
         raise SemanticError.new("anonymous #{kind} parameter is also used within block", location) if kind
       end
     end
 
     def add_forwarding_parameters
-      @lexer.define_local("*", parameter: true)
-      @lexer.define_local("**", parameter: true) if @lexer.profile.on?(:forward_all_registers_keyword_rest)
-      @lexer.define_local("&", parameter: true)
-      @lexer.define_local("...", parameter: true)
+      scope.declare("*", parameter: true)
+      scope.declare("**", parameter: true) if profile.on?(:forward_all_registers_keyword_rest)
+      scope.declare("&", parameter: true)
+      scope.declare("...", parameter: true)
     end
 
     def check_value(value)
-      legacy_conditional = !@lexer.profile.on?(:compile_allows_conditional_exit_values)
+      legacy_conditional = !profile.on?(:compile_allows_conditional_exit_values)
       sources = [value]
       first_exit = nil
       until sources.empty?
@@ -1148,7 +1148,7 @@ module Syntrix
         pattern.names[name] = true
       end
       reserve_numbered_name(name, location)
-      @lexer.define_local(name)
+      scope.declare(name)
     end
 
     def pattern_capture?(value)
@@ -1198,26 +1198,25 @@ module Syntrix
       return name unless name.is_a?(String)
 
       validate_parameter(name, location) unless checked
-      @lexer.define_local(name, parameter: true)
+      scope.declare(name, parameter: true)
       name
     end
 
     def validate_parameter(name, location)
       reserve_numbered_name(name, location)
-      scope = @lexer.scope
       defined_here = scope.defined_here?(name)
       if !name.start_with?("_") && defined_here
         raise SemanticError.new("duplicated argument name", location)
       end
       return false if defined_here || !scope.defined?(name)
 
-      @lexer.define_local(name, parameter: true)
+      scope.declare(name, parameter: true)
       true
     end
 
     def reserve_numbered_name(name, location)
-      return unless @lexer.profile.on?(:lexer_rejects_numbered_names)
-      return unless name.is_a?(String) && @lexer.numbered_parameter?(name)
+      return unless profile.on?(:lexer_rejects_numbered_names)
+      return unless name.is_a?(String) && profile.numbered_parameter?(name)
 
       raise SemanticError.new("#{name} is reserved for numbered parameter", location)
     end
@@ -1227,11 +1226,11 @@ module Syntrix
 
       context = @context.last
       name = node.value
-      if context.current_argument == name && @lexer.profile.on?(:lexer_rejects_circular_argument_references)
+      if context.current_argument == name && profile.on?(:lexer_rejects_circular_argument_references)
         raise SemanticError.new("circular argument reference - #{name}", node.location)
       end
       return read_implicit_it(context, node) if name == "it"
-      return node unless context.kind == :block && @lexer.numbered_parameter?(name)
+      return node unless context.kind == :block && profile.numbered_parameter?(name)
       if context.numbered_count == -1
         raise SemanticError.new("ordinary parameter is defined", node.location)
       end
@@ -1242,7 +1241,7 @@ module Syntrix
         raise SemanticError.new("numbered parameter is already used in\n#{detail}", node.location)
       end
       if (used = context.it_location)
-        message = if @lexer.profile.on?(:parser_reports_implicit_it_conflicts_by_kind)
+        message = if profile.on?(:parser_reports_implicit_it_conflicts_by_kind)
           "numbered parameters are not allowed when 'it' is already used\n#{@path}:#{used.start_line}: 'it' is already used here"
         else
           "'it' is already used in\n#{@path}:#{used.start_line}: current block here"
@@ -1251,17 +1250,17 @@ module Syntrix
       end
 
       index = name.getbyte(1) - 48
-      (context.numbered_count + 1).upto(index) { |number| @lexer.define_local("_#{number}", parameter: true) }
+      (context.numbered_count + 1).upto(index) { |number| scope.declare("_#{number}", parameter: true) }
       context.numbered_count = [context.numbered_count, index].max
       context.numbered_location ||= node.location
       node
     end
 
     def read_implicit_it(context, node)
-      return node unless context.kind == :block && @lexer.profile.on?(:parser_has_implicit_it) && !@lexer.scope.defined?("it")
+      return node unless context.kind == :block && profile.on?(:parser_has_implicit_it) && !scope.defined?("it")
 
       if (used = context.numbered_location)
-        message = if @lexer.profile.on?(:parser_reports_implicit_it_conflicts_by_kind)
+        message = if profile.on?(:parser_reports_implicit_it_conflicts_by_kind)
           "'it' is not allowed when a numbered parameter is already used\n#{@path}:#{used.start_line}: numbered parameter is already used here"
         else
           "numbered parameter is already used in\n#{@path}:#{used.start_line}: current block here"
@@ -1287,7 +1286,7 @@ module Syntrix
       case target.kind
       when "tIDENTIFIER"
         reserve_numbered_name(name, target.location)
-        @lexer.define_local(name)
+        scope.declare(name)
       when "tNTH_REF", "tBACK_REF" then raise SemanticError.new("Can't set variable #{name}", target.location)
       when "tCONSTANT"
         raise SemanticError.new("dynamic constant assignment", target.location) if in_method?

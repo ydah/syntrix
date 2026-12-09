@@ -5,7 +5,7 @@ require "syntrix/native_features"
 RSpec.describe Syntrix::NativeFeatures do
   def collect(source, target: "2.5", version: "4.0.10", warnings_only: false)
     lexer = Syntrix::Lexer.new(source, version: version)
-    actions = Syntrix::Actions.new(lexer)
+    actions = Syntrix::Actions.new(lex_state: lexer.lex_state, scope: lexer.scope, profile: lexer.profile)
     features = described_class.new(target, warnings_only: warnings_only, scope: lexer.scope)
     reduce = lambda do |rule|
       features.call(rule)

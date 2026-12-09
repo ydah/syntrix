@@ -37,7 +37,7 @@ module Syntrix
       @bytes = @source.bytes
       @offset = @bytes.start_with?("\xef\xbb\xbf".b) ? 3 : 0
       @lex_state = LexState.new(trace: trace)
-      @scope = Scope.new
+      @scope = Scope.new(trace: trace)
       @literal = nil
     end
 
@@ -51,18 +51,6 @@ module Syntrix
         resume_literal_after_token(token)
       end
       @last_token = token
-    end
-
-    def define_local(name, parameter: false)
-      return if !parameter && @scope.defined?(name)
-
-      @scope.define(name)
-      @trace << "local\t#{name}" if @trace
-    end
-
-    def numbered_parameter?(name)
-      name.bytesize == 2 && name.getbyte(0) == 95 && name.getbyte(1).between?(49, 57) &&
-        @profile.on?(:lexer_recognizes_numbered_parameters)
     end
 
     private
@@ -222,7 +210,7 @@ module Syntrix
         constant = first_byte.between?(65, 90) || (first_byte >= 128 && name.match?(/\A[[:upper:]]/))
         kind = constant ? "tCONSTANT" : "tIDENTIFIER"
       end
-      numbered = numbered_parameter?(name)
+      numbered = @profile.numbered_parameter?(name)
       if ((previous & (EXPR_DOT | EXPR_FNAME)).zero?) && kind == "tIDENTIFIER" && (@scope.defined?(name) || numbered)
         state!(EXPR_END | EXPR_LABEL, 9811)
       end
