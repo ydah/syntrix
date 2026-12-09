@@ -200,7 +200,7 @@ module Syntrix
         @offset += 2
         (@literal_interpolations ||= []) << [literal, 0]
         @literal = nil
-        @command_start = true
+        @lex_state.command_start = true
         emit("tSTRING_DBEG", start)
       when 36, 64
         return unless interpolated_variable?

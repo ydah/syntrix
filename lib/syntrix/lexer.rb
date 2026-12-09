@@ -1,34 +1,18 @@
 # frozen_string_literal: true
 
+require "forwardable"
 require_relative "errors"
 require_relative "lexeme"
 require_relative "source"
 require_relative "profile"
 require_relative "scope"
 require_relative "keywords"
+require_relative "lex_state"
 
 module Syntrix
   class Lexer
-    EXPR_NONE = 0
-    EXPR_BEG = 1
-    EXPR_END = 2
-    EXPR_ENDARG = 4
-    EXPR_ENDFN = 8
-    EXPR_ARG = 16
-    EXPR_CMDARG = 32
-    EXPR_MID = 64
-    EXPR_FNAME = 128
-    EXPR_DOT = 256
-    EXPR_CLASS = 512
-    EXPR_LABEL = 1024
-    EXPR_LABELED = 2048
-    EXPR_FITEM = 4096
-    EXPR_VALUE = EXPR_BEG
-    EXPR_BEG_ANY = EXPR_BEG | EXPR_MID | EXPR_CLASS
-    EXPR_ARG_ANY = EXPR_ARG | EXPR_CMDARG
-    EXPR_END_ANY = EXPR_END | EXPR_ENDARG | EXPR_ENDFN
+    include LexState::Bits
 
-    STATE_NAMES = %w[BEG END ENDARG ENDFN ARG CMDARG MID FNAME DOT CLASS LABEL LABELED FITEM].freeze
     IDENTIFIER = /\G[A-Za-z_\x80-\xff][A-Za-z_0-9\x80-\xff]*/n
     DIGITS = /\G[0-9]+/n
     WHITESPACE = [9, 10, 11, 12, 13, 32].freeze
@@ -44,8 +28,12 @@ module Syntrix
       end
     end
 
-    attr_reader :source, :state, :scope, :last_token, :profile
-    attr_accessor :command_start, :paren_nest, :lpar_beg, :brace_nest, :in_kwarg, :in_argdef
+    attr_reader :source, :scope, :last_token, :profile, :lex_state
+
+    extend Forwardable
+    def_delegators :@lex_state, :state, :state!, :bitstack, :change_stack, :command_start, :command_start=,
+      :paren_nest, :paren_nest=, :lpar_beg, :lpar_beg=, :brace_nest, :brace_nest=, :in_kwarg, :in_kwarg=,
+      :in_argdef, :in_argdef=
 
     def initialize(source, version:, trace: nil)
       @source = Source.new(source)
@@ -54,16 +42,8 @@ module Syntrix
       @trace = trace
       @bytes = @source.bytes
       @offset = @bytes.start_with?("\xef\xbb\xbf".b) ? 3 : 0
-      @state = EXPR_NONE
-      @command_start = true
-      @paren_nest = 0
-      @brace_nest = 0
-      @lpar_beg = -1
-      @in_kwarg = false
-      @in_argdef = false
+      @lex_state = LexState.new(trace: trace)
       @scope = Scope.new
-      @cond = 0
-      @cmdarg = 0
       @literal = nil
     end
 
@@ -79,26 +59,6 @@ module Syntrix
       @last_token = token
     end
 
-    def state!(bits, line)
-      @trace << ["state", state_name(@state), state_name(bits), "parse.y:#{line}"].join("\t") if @trace
-      @state = bits
-    end
-
-    def bitstack(kind) = kind == :cond ? @cond : @cmdarg
-
-    def change_stack(kind, operation, line, value = nil)
-      bits = bitstack(kind)
-      bits = case operation
-             when :push then (bits << 1) | value
-             when :pop then bits >> 1
-             when :lexpop then (bits >> 1) | (bits & 1)
-             when :set then value
-             end
-      kind == :cond ? @cond = bits : @cmdarg = bits
-      @trace << [kind, operation, bits.to_s(2), "parse.y:#{line}"].join("\t") if @trace
-      bits
-    end
-
     def define_local(name, parameter: false)
       return if !parameter && @scope.defined?(name)
 
@@ -112,12 +72,6 @@ module Syntrix
     end
 
     private
-
-    def state_name(bits)
-      return "NONE" if bits.zero?
-
-      STATE_NAMES.each_index.filter_map { |index| STATE_NAMES[index] if bits[index] == 1 }.join("|")
-    end
 
     def peek(delta = 0) = @bytes.getbyte(@offset + delta)
 
@@ -145,18 +99,18 @@ module Syntrix
     def space?(byte) = WHITESPACE.include?(byte)
     def digit?(byte) = byte && byte.between?(48, 57)
     def identifier?(byte) = byte && (byte >= 128 || byte == 95 || byte.between?(65, 90) || byte.between?(97, 122))
-    def state?(bits) = (@state & bits) != 0
-    def labeled_argument? = (@state & (EXPR_ARG | EXPR_LABELED)) == (EXPR_ARG | EXPR_LABELED)
+    def state?(bits) = (@lex_state.state & bits) != 0
+    def labeled_argument? = (@lex_state.state & (EXPR_ARG | EXPR_LABELED)) == (EXPR_ARG | EXPR_LABELED)
     def expression_begin? = state?(EXPR_BEG_ANY) || labeled_argument?
     def argument_prefix?(space) = space && state?(EXPR_ARG_ANY) && !space?(peek)
     def after_operator? = state?(EXPR_FNAME | EXPR_DOT)
     def label_possible?(command) = (state?(EXPR_LABEL | EXPR_ENDFN) && !command) || state?(EXPR_ARG_ANY)
-    def lambda_beginning? = @lpar_beg == @paren_nest
+    def lambda_beginning? = @lex_state.lpar_beg == @lex_state.paren_nest
 
     # parse.y v3_2_11:9827 parser_yylex
     def parser_yylex
-      command = @command_start
-      @command_start = false
+      command = @lex_state.command_start
+      @lex_state.command_start = false
       space = false
       loop do
         start = @offset
@@ -253,14 +207,14 @@ module Syntrix
         return emit("tLABEL", start, name)
       end
 
-      previous = @state
+      previous = @lex_state.state
       if !state?(EXPR_DOT) && (keyword = @keywords[spelling])
         return reserved_word(keyword, previous, start, spelling)
       end
 
       if state?(EXPR_BEG_ANY | EXPR_ARG_ANY | EXPR_DOT)
         state!(command ? EXPR_CMDARG : EXPR_ARG, command ? 9793 : 9796)
-      elsif @state == EXPR_FNAME
+      elsif @lex_state.state == EXPR_FNAME
         state!(EXPR_ENDFN, 9800)
       else
         state!(EXPR_END, 9803)
@@ -286,14 +240,14 @@ module Syntrix
       end
 
       state!(next_state, 9767)
-      @command_start = true if state?(EXPR_BEG)
+      @lex_state.command_start = true if state?(EXPR_BEG)
       if symbol == "keyword_do"
         symbol = if lambda_beginning?
-          @lpar_beg = -1
+          @lex_state.lpar_beg = -1
           "keyword_do_LAMBDA"
-        elsif @cond[0] == 1
+        elsif @lex_state.bitstack(:cond)[0] == 1
           "keyword_do_cond"
-        elsif @cmdarg[0] == 1 && (previous & EXPR_CMDARG).zero?
+        elsif @lex_state.bitstack(:cmdarg)[0] == 1 && (previous & EXPR_CMDARG).zero?
           "keyword_do_block"
         else
           symbol
@@ -313,7 +267,7 @@ module Syntrix
       previous_end = @offset
       resume_heredoc_line
       ignored = state?(EXPR_BEG | EXPR_CLASS | EXPR_FNAME | EXPR_DOT) && !state?(EXPR_LABELED)
-      return if ignored || (labeled_argument? && !@in_kwarg)
+      return if ignored || (labeled_argument? && !@lex_state.in_kwarg)
 
       unless labeled_argument?
         preserve_span = @profile.on?(:lexer_preserves_newline_span)
@@ -341,7 +295,7 @@ module Syntrix
         end
       end
 
-      @command_start = true
+      @lex_state.command_start = true
       state!(EXPR_BEG, 9960)
       emit("'\\n'", start, nil, previous_end)
     end
@@ -404,12 +358,12 @@ module Syntrix
     def open_paren(space)
       result = if expression_begin?
         "tLPAREN"
-      elsif space && (state?(EXPR_ARG_ANY) || (@state & (EXPR_END | EXPR_LABEL)) == (EXPR_END | EXPR_LABEL))
+      elsif space && (state?(EXPR_ARG_ANY) || (@lex_state.state & (EXPR_END | EXPR_LABEL)) == (EXPR_END | EXPR_LABEL))
         "tLPAREN_ARG"
       else
         "'('"
       end
-      @paren_nest += 1
+      @lex_state.paren_nest += 1
       change_stack(:cond, :push, 10439, 0)
       change_stack(:cmdarg, :push, 10440, 0)
       state!(EXPR_BEG | EXPR_LABEL, 10441)
@@ -417,10 +371,10 @@ module Syntrix
     end
 
     def open_bracket(start, space)
-      @paren_nest += 1
+      @lex_state.paren_nest += 1
       if after_operator?
         if take_if(93)
-          @paren_nest -= 1
+          @lex_state.paren_nest -= 1
           state!(EXPR_ARG, 10449)
           return emit(take_if(61) ? "tASET" : "tAREF", start)
         end
@@ -435,7 +389,7 @@ module Syntrix
     end
 
     def open_brace
-      @brace_nest += 1
+      @lex_state.brace_nest += 1
       open_interpolation_brace
       result = if lambda_beginning?
         "tLAMBEG"
@@ -451,10 +405,10 @@ module Syntrix
       if result == "tLBRACE"
         state!(EXPR_BEG | EXPR_LABEL, 10488)
       else
-        @command_start = true
+        @lex_state.command_start = true
         state!(EXPR_BEG, 10485)
       end
-      @paren_nest += 1
+      @lex_state.paren_nest += 1
       change_stack(:cond, :push, 10491, 0)
       change_stack(:cmdarg, :push, 10492, 0)
       result
@@ -467,8 +421,8 @@ module Syntrix
         if (token = close_interpolation_brace(start))
           return token
         end
-        unmatched_brace = @brace_nest.zero?
-        @brace_nest -= 1
+        unmatched_brace = @lex_state.brace_nest.zero?
+        @lex_state.brace_nest -= 1
         return emit("tSTRING_DEND", start) if unmatched_brace && operation == :pop
       end
       line = CLOSING_DELIMITER_LINES.fetch(byte)
@@ -477,7 +431,7 @@ module Syntrix
       state!(byte == 41 ? EXPR_ENDFN : EXPR_END, line + 2)
       return emit("tSTRING_DEND", start) if unmatched_brace
 
-      @paren_nest -= 1
+      @lex_state.paren_nest -= 1
       emit("'#{byte.chr}'", start)
     end
 
@@ -503,7 +457,7 @@ module Syntrix
         state!(unary_method ? EXPR_ARG : EXPR_BEG, unary_method ? 10417 : 10420)
         emit("'~'", start, "~")
       when 59
-        @command_start = true
+        @lex_state.command_start = true
         state!(EXPR_BEG, 10404)
         emit("';'", start)
       when 44
@@ -598,7 +552,7 @@ module Syntrix
 
     def dot(start)
       begins = expression_begin?
-      last = @state
+      last = @lex_state.state
       state!(EXPR_BEG, 10278)
       unless take_if(46)
         if digit?(peek)
@@ -616,11 +570,11 @@ module Syntrix
       end
 
       if take_if(46)
-        if @in_argdef && @profile.on?(:argdef_dots_are_tbdot3)
+        if @lex_state.in_argdef && @profile.on?(:argdef_dots_are_tbdot3)
           state!(EXPR_ENDARG, 10282)
           return emit("tBDOT3", start)
         end
-        dropped_label = @lpar_beg >= 0 && @lpar_beg + 1 == @paren_nest && (last & EXPR_LABEL) != 0
+        dropped_label = @lex_state.lpar_beg >= 0 && @lex_state.lpar_beg + 1 == @lex_state.paren_nest && (last & EXPR_LABEL) != 0
         emit(begins && !dropped_label && @profile.on?(:lexer_has_beginless_ranges) ? "tBDOT3" : "tDOT3", start)
       else
         emit(begins && @profile.on?(:lexer_has_beginless_ranges) ? "tBDOT2" : "tDOT2", start)
@@ -656,7 +610,7 @@ module Syntrix
       end
 
       method_name = after_operator?
-      @command_start = true if byte == 60 && state?(EXPR_CLASS)
+      @lex_state.command_start = true if byte == 60 && state?(EXPR_CLASS)
       line = byte == 60 ? (method_name ? 10080 : 10085) : 10107
       state!(method_name ? EXPR_ARG : EXPR_BEG, line)
       if doubled
@@ -706,7 +660,7 @@ module Syntrix
     end
 
     def parse_gvar(start)
-      previous = @state
+      previous = @lex_state.state
       state!(EXPR_END, 9513)
       symbol = "tGVAR"
       if take_if(48)
