@@ -12,6 +12,135 @@ module Syntrix
     IDENTIFIER_RULE = /\A(?:user_variable|nonlocal_var): t(?:IDENTIFIER|FID|GVAR|IVAR|CVAR|CONSTANT)\z/
     VOID_VALUES = %i[return break next redo retry pattern_assignment].freeze
     Lex = Lexer
+    REDUCTIONS = Ractor.make_shareable({
+      reduce_program: [/\Aprogram: \$@ /],
+      reduce_def_keyword: ["k_def: keyword_def"],
+      reduce_def_name: ["def_name: fname"],
+      reduce_defn_head: ["defn_head: k_def def_name"],
+      reduce_defs_head: [/\Adefs_head: k_def singleton/],
+      reduce_method_definition: [/\A(?:primary|arg|command_asgn): def[ns]_head\b|\Adef_endless_method_/],
+      reduce_legacy_method_definition: [/\Aprimary: k_def /],
+      reduce_singleton_class: [/\Aprimary: k_class tLSHFT/],
+      reduce_class: [/\Aprimary: k_class/],
+      reduce_module: [/\Aprimary: k_module/],
+      reduce_block_body: [/\A(?:do_body|brace_body):/],
+      reduce_lambda: [/\Alambda:/],
+      reduce_command_args_nested: ["command_args: $@ call_args"],
+      reduce_command_args: ["command_args: @ call_args"],
+      reduce_begin_nested: [/\Aprimary: k_begin \$@ bodystmt k_end/],
+      reduce_begin: ["primary: k_begin @ bodystmt k_end"],
+      reduce_expr_value_do: [/\Aexpr_value_do:/],
+      reduce_operator_method_name: ["fname: op"],
+      reduce_symbol: [/\A(?:ssym|dsym):/],
+      reduce_parenthesized_parameters: [/\Af_(?:paren_args|arglist): '\(' .* rparen\z/],
+      reduce_unparenthesized_parameters: [/\Af_arglist: \S*[@] f_args term/],
+      reduce_optional_parameter_list: ["f_opt_paren_args: none", "f_opt_paren_args: f_empty_arg", /\Af_larglist:/],
+      reduce_forwarding_parameters: ["args_tail: args_forward"],
+      reduce_keyword_parameters_tail: [/\A(?:args_tail|block_args_tail): f_(?:block_)?kwarg\b/],
+      reduce_optional_block_parameter: ["opt_f_block_arg: ',' f_block_arg"],
+      reduce_anonymous_parameter: ["f_rest_arg: restarg_mark", "f_kwrest: kwrest_mark", "f_block_arg: blkarg_mark"],
+      reduce_forwarding_arguments: [/\Aparen_args: .*\bargs_forward rparen\z/],
+      reduce_anonymous_block_argument: ["block_arg: tAMPER"],
+      reduce_anonymous_rest_argument: ["args: tSTAR", "args: args ',' tSTAR", "arg_splat: tSTAR"],
+      reduce_anonymous_keyword_argument: ["assoc: tDSTAR"],
+      reduce_keyword_splat: ["assoc: tDSTAR arg_value"],
+      reduce_label_association: ["assoc: tLABEL", "assoc: tLABEL arg_value"],
+      reduce_association: ["assoc: arg_value tASSOC arg_value"],
+      reduce_quoted_label_association: [/\Aassoc: tSTRING_BEG string_contents tLABEL_END /],
+      append_association: ["assocs: assocs ',' assoc"],
+      reduce_keyword_arguments: [/\A(?:call_args|opt_call_args): (?:args ',' )?assocs /],
+      assignment_target: [/\A(?:lhs|var_lhs|mlhs_node): (?:user_variable|keyword_variable|backref)\z/],
+      identifier: [IDENTIFIER_RULE, /\Abackref: t(?:NTH|BACK)_REF\z/, /\Akeyword_variable:/],
+      reduce_variable_reference: ["var_ref: user_variable"],
+      reduce_one_line_pattern: [/\Aexpr: arg (?:keyword_in|tASSOC) @ @ /],
+      reduce_legacy_one_line_pattern: [/\Aexpr: arg (?:keyword_in|tASSOC) \$@ p_in_kwarg /],
+      reduce_pattern_keyword_context: ["p_in_kwarg: "],
+      reduce_pattern_key_table: ["p_pktbl: "],
+      reduce_grouped_pattern_with_midrule: [/\Ap_expr_basic: t(LBRACE|LPAREN) @ /],
+      reduce_grouped_pattern: [/\Ap_expr_basic: (?:p_const p_l(?:paren|bracket)|t(?:LBRACE|LPAREN) p_pktbl) /],
+      reduce_pattern_variable: ["p_variable: tIDENTIFIER", "p_rest: tSTAR tIDENTIFIER"],
+      reduce_pattern_keyword_rest: ["p_kwrest: kwrest_mark tIDENTIFIER"],
+      reduce_pattern_rest_arguments: [/\Ap_args_tail: tSTAR tIDENTIFIER\b/],
+      reduce_alternative_pattern_with_midrule: ["p_alt: p_alt '|' $@ p_expr_basic"],
+      reduce_alternative_pattern_begin: ["p_alt_begin: "],
+      reduce_alternative_pattern_with_begin: ["p_alt: p_alt '|' p_alt_begin p_expr_basic"],
+      reduce_alternative_pattern: ["p_alt: p_alt '|' p_expr_basic"],
+      reduce_pinned_expression: ["p_expr_ref: '^' tLPAREN expr_value rparen"],
+      reduce_pinned_variable: ["p_var_ref: '^' tIDENTIFIER"],
+      reduce_quoted_pattern_key: ["p_kw_label: tSTRING_BEG string_contents tLABEL_END"],
+      reduce_pattern_key: ["p_kw: p_kw_label p_expr", "p_kw: p_kw_label"],
+      reduce_bad_parameter: [/\Af_bad_arg: t(CONSTANT|IVAR|GVAR|CVAR)\z/],
+      reduce_lowercase_class_name: ["cname: tIDENTIFIER"],
+      reduce_block_local_variable: ["bvar: tIDENTIFIER"],
+      reduce_destructured_parameter: ["f_marg: f_norm_arg"],
+      reduce_parameter_assignment: ["f_arg_asgn: f_norm_arg", "f_label: tLABEL"],
+      reduce_named_rest_parameter: [/\A(?:f_rest_marg|f_kwrest|f_rest_arg|f_block_arg): \S+ (?:tIDENTIFIER|f_norm_arg)\z/],
+      reduce_normal_parameter: ["f_norm_arg: tIDENTIFIER"],
+      reduce_destructured_parameter_group: ["f_arg_item: tLPAREN f_margs rparen"],
+      reduce_keyword_parameter: [/\Af_(?:block_)?kw(?:_\w+)?:/],
+      reduce_keyword_parameter_list: [/\Af_(?:block_)?kwarg(?:_\w+)?: \w+ ',' \w+\z/],
+      reduce_optional_parameter: [/\A(?:f_opt|f_block_opt):/, "f_arg_item: f_arg_asgn"],
+      reduce_block_parameter_definition: [/\Ablock_param_def:/],
+      reduce_empty_regexp_contents: ["regexp_contents: "],
+      reduce_regexp_contents: ["regexp_contents: regexp_contents string_content"],
+      compile_regexp: ["regexp: tREGEXP_BEG regexp_contents tREGEXP_END"],
+      reduce_match_operator: ["arg: arg tMATCH arg"],
+      reduce_value_expression: [/\A(?:primary_value|expr_value|arg_value|arg_rhs): \w+\z/],
+      reduce_receiver_call: [/\Amethod_call: primary_value (?:call_op2? |tCOLON2 |'\[' )/],
+      reduce_hash_literal: [/\Aprimary: tLBRACE /],
+      reduce_literal: [/\Asimple_numeric:/, /\Aprimary: tLBRACK /, "primary: strings"],
+      reduce_logical_operator: ["arg: arg tANDOP arg", "arg: arg tOROP arg"],
+      reduce_binary_operator: [/\Aarg: arg \S+ arg\z/],
+      reduce_logical_keyword: ["expr: expr keyword_and expr", "expr: expr keyword_or expr"],
+      reduce_embedded_expression: [/\Astring_content: tSTRING_DBEG/],
+      reduce_embedded_variable: [/\Astring_content: tSTRING_DVAR/],
+      reduce_string_contents: ["string_contents: string_contents string_content"],
+      reduce_block_parameters: [/\Aopt_block_param: block_param_def/],
+      reduce_for_loop: [/\Aprimary: k_for\b/],
+      reduce_while_loop: [/\Aprimary: k_(while|until)\b/, /\Astmt: stmt modifier_(while|until)\b/],
+      reduce_case: [/\Aprimary: k_case\b/],
+      reduce_end_block: [/\Astmt: (?:keyword_END|k_END)\b/],
+      reduce_defined: [/\A(?:primary|arg): keyword_defined\b/],
+      reduce_return_keyword: ["k_return: keyword_return"],
+      reduce_jump: [/\A(?:primary|command|stmt): (?:k_(?:return(?:_arg)?|yield|break|next|redo|retry)|keyword_(?:yield|break|next|redo|retry))\b/],
+      reduce_rescue_clause: [/\Aopt_rescue: (?:k_|keyword_)rescue\b/],
+      reduce_ensure_clause: [/\Aopt_ensure: (?:k_|keyword_)ensure\b/],
+      reduce_body_statement: [/\Abodystmt: compstmt(?:_stmts)? (?:lex_ctxt )?opt_rescue\b/],
+      reduce_rescue_modifier: [/\A(?:stmt|command_rhs|arg_rhs): .* modifier_rescue /],
+      reduce_conditional: [/\A(?:primary: k_(?:if|unless)|if_tail: k_elsif)\b/],
+      reduce_else_clause: ["opt_else: k_else compstmt"],
+      reduce_conditional_modifier: [/\Astmt: stmt modifier_(if|unless) expr_value\z/],
+      reduce_newline_terminator: ["term: '\\n'"]
+    })
+    MIDRULES = Ractor.make_shareable({
+      midrule_program: [/\Aprogram: \$@ /],
+      midrule_method_name_list: [/\Astmt: keyword_alias/, /\Aundef_list:/],
+      midrule_singleton_method_head: [/\Adefs_head:/],
+      midrule_method_definition: [/\Aprimary: k_def fname /],
+      midrule_singleton_method_definition: [/\Aprimary: k_def singleton /],
+      midrule_expr_value_do: [/\Aexpr_value_do:/],
+      midrule_loop_condition: [/\Aprimary: k_(?:for|while|until) .*\$@ expr_value do \$@ /],
+      midrule_command_args: [/\Acommand_args:/],
+      midrule_begin: [/\Aprimary: k_begin/],
+      midrule_begin_block: [/\Astmt_or_begin: keyword_BEGIN\b/],
+      midrule_parenthesized_argument: [/\Aprimary: tLPAREN_ARG/],
+      midrule_singleton_expression: [/\Asingleton: '\('/],
+      midrule_singleton_class: [/\Aprimary: k_class tLSHFT/],
+      midrule_class_or_module: [/\Aprimary: k_(class|module)/],
+      midrule_block_body: [/\A(?:brace_body|do_body):/],
+      midrule_lambda: [/\Alambda:/],
+      midrule_unparenthesized_parameters: [/\Af_arglist:/],
+      midrule_default_value_start: [/\Af_eq:/],
+      midrule_superclass: [/\Asuperclass:/],
+      midrule_embedded_expression: [/\Astring_content: tSTRING_DBEG/],
+      midrule_embedded_variable: [/\Astring_content: tSTRING_DVAR/],
+      midrule_one_line_pattern: [/\Aexpr: arg (?:keyword_in|tASSOC) @ @ /],
+      midrule_case_in_clause: [/\Ap_case_body: keyword_in @ @ /],
+      midrule_legacy_case_in_clause: [/\Ap_case_body: keyword_in p_in_kwarg /],
+      midrule_alternative_pattern: ["p_alt: p_alt '|' $@ p_expr_basic"],
+      midrule_grouped_pattern: [/\Ap_expr_basic: t(?:LBRACE|LPAREN) @ /],
+      midrule_hash_pattern: [/\Ap_expr_basic: tLBRACE p_pktbl /]
+    })
 
     class SemanticError < Error
       attr_reader :location
@@ -28,527 +157,755 @@ module Syntrix
       @context = [Context.new(:top, nil, 0)]
       @patterns = []
       @pattern_keys = []
-      @default_rules = {}
+      @reduction_handlers = {}
+      @midrule_handlers = {}
     end
 
+    def self.handler(handlers, signature)
+      handlers.find { |_, matchers| matchers.any? { |matcher| matcher === signature } }&.first
+    end
+    
     def call(rule)
-      return midrule(rule) if rule.parent
-      return default_value(rule) if @default_rules.key?(rule.signature)
-
-      lexer = @lexer
-      case rule.signature
-      when /\Aprogram: \$@ /
-        if nested_command_stack?
-          lexer.change_stack(:cmdarg, :pop, 13252)
-          lexer.change_stack(:cond, :pop, 13253)
-        else
-          lexer.change_stack(:cmdarg, :set, 11199, 0)
-        end
-        rule.values.last
-      when "k_def: keyword_def"
-        lexer.in_argdef = true
-        rule.values.first
-      when "def_name: fname"
-        reserve_numbered_name(rule.values.first, rule.location)
-        enter_scope(:method)
-        rule.values.first
-      when "defn_head: k_def def_name"
-        rule.values.last
-      when /\Adefs_head: k_def singleton/
-        lexer.state!(Lex::EXPR_ENDFN | Lex::EXPR_LABEL, rule.line + 7)
-        scoped_node(:method_receiver, rule.location, rule.values[1])
-      when /\A(?:primary|arg|command_asgn): def[ns]_head\b|\Adef_endless_method_/
-        exit_scope
-        values = rule.values
-        receiver = values.first if values.first.is_a?(Node) && values.first.kind == :method_receiver
-        body = receiver ? values.drop(1) : values
-        if rule.signature.include?(" modifier_rescue ")
-          body = [scoped_node(:rescue, rule.locations.last, body.last), *body[0...-1]]
-        end
-        scoped_node(:sequence, rule.location, receiver, scoped_node(:method, rule.location, *body))
-      when /\Aprimary: k_def /
-        exit_scope
-        receiver = rule.values[1] if rule.signature.start_with?("primary: k_def singleton")
-        body = scoped_node(:method, rule.location, *rule.values[-3, 2])
-        scoped_node(:sequence, rule.location, receiver, body)
-      when /\Aprimary: k_class tLSHFT/
-        exit_scope
-        scope_with_header(:singleton_class, rule)
-      when /\Aprimary: k_class/
-        exit_scope
-        scope_with_header(:class, rule)
-      when /\Aprimary: k_module/
-        exit_scope
-        scope_with_header(:module, rule)
-      when /\A(?:do_body|brace_body):/
-        if !nested_command_stack?
-          lexer.change_stack(:cmdarg, :set, rule.line + 6, rule.values[1])
-        elsif rule.signature.start_with?("do_body")
-          lexer.change_stack(:cmdarg, :pop, 4367)
-        end
-        exit_scope
-        node(:block, rule)
-      when /\Alambda:/
-        lexer.lpar_beg = rule.values[1]
-        lexer.change_stack(:cmdarg, :pop, 4134)
-        exit_scope
-        node(:block, rule)
-      when "command_args: $@ call_args"
-        argument_closing = rule.lookahead&.symbol == "tLBRACE_ARG"
-        lexer.change_stack(:cmdarg, :pop, 3115) if argument_closing
-        lexer.change_stack(:cmdarg, :pop, 3116)
-        lexer.change_stack(:cmdarg, :push, 3117, 0) if argument_closing
-        rule.values.last
-      when "command_args: @ call_args"
-        lexer.change_stack(:cmdarg, :set, 2544, rule.values.first)
-        rule.values.last
-      when /\Aprimary: k_begin \$@ bodystmt k_end/
-        lexer.change_stack(:cmdarg, :pop, 3259)
-        rule.values[2]
-      when "primary: k_begin @ bodystmt k_end"
-        lexer.change_stack(:cmdarg, :set, 2691, rule.values[1])
-        rule.values[2]
-      when /\Aexpr_value_do:/
-        rule.values[1]
-      when "fname: op"
-        lexer.state!(Lex::EXPR_ENDFN, 2562)
-        rule.values.first
-      when /\A(?:ssym|dsym):/
-        lexer.state!(Lex::EXPR_END, rule.line + 2)
-        name = rule.values[1]
-        name ||= rule.signature.start_with?("ssym:") ? rule.locations[1].slice : ""
-        Node.new(:symbol, name.is_a?(String) ? name : nil, rule.values.grep(Node), rule.location)
-      when /\Af_(?:paren_args|arglist): '\(' .* rparen\z/
-        add_forwarding_parameters if rule.signature.include?("args_forward")
-        lexer.state!(Lex::EXPR_BEG, rule.line + 6)
-        lexer.command_start = true
-        lexer.in_argdef = false
-        default_value(rule)
-      when /\Af_arglist: \S*[@] f_args term/
-        lexer.in_kwarg = !!rule.values.first
-        lexer.in_argdef = false
-        lexer.state!(Lex::EXPR_BEG, 5516)
-        lexer.command_start = true
-        rule.values[1]
-      when "f_opt_paren_args: none", "f_opt_paren_args: f_empty_arg", /\Af_larglist:/
-        lexer.in_argdef = false
-        @context.last.numbered_count = -1 if rule.signature.start_with?("f_larglist: '('")
-        default_value(rule)
-      when "args_tail: args_forward"
-        add_forwarding_parameters
-        rule.values.first
-      when /\A(?:args_tail|block_args_tail): f_(?:block_)?kwarg\b/
-        lexer.define_local("(null)", parameter: true)
-        rule.values.drop(1).each { |name| lexer.define_local(name, parameter: true) if name.is_a?(String) }
-        default_value(rule)
-      when "opt_f_block_arg: ',' f_block_arg"
-        rule.values.last
-      when "f_rest_arg: restarg_mark", "f_kwrest: kwrest_mark", "f_block_arg: blkarg_mark"
-        name = { "restarg_mark" => "*", "kwrest_mark" => "**", "blkarg_mark" => "&" }.fetch(rule.signature.split.last)
-        lexer.define_local(name, parameter: true)
-        name
-      when /\Aparen_args: .*\bargs_forward rparen\z/
-        require_forwarding("...", "unexpected ...", rule.location)
-        default_value(rule)
-      when "block_arg: tAMPER"
-        require_forwarding("&", "no anonymous block parameter", rule.location,
-          separate: lexer.profile.on?(:forward_all_excludes_block_forwarding))
-        default_value(rule)
-      when "args: tSTAR", "args: args ',' tSTAR", "arg_splat: tSTAR"
-        require_forwarding("*", "no anonymous rest parameter", rule.locations.last, separate: true)
-        default_value(rule)
-      when "assoc: tDSTAR"
-        require_forwarding("**", "no anonymous keyword rest parameter", rule.location, separate: true)
-        node(:association_splat, rule)
-      when "assoc: tDSTAR arg_value"
-        node(:association_splat, rule)
-      when "assoc: tLABEL", "assoc: tLABEL arg_value"
-        Node.new(:association, rule.values.first, rule.values.grep(Node), rule.location)
-      when "assoc: arg_value tASSOC arg_value"
-        key = rule.values.first
-        name = key.value if key.is_a?(Node) && key.kind == :symbol
-        Node.new(:association, name, rule.values.grep(Node), rule.location)
-      when /\Aassoc: tSTRING_BEG string_contents tLABEL_END /
-        name = rule.values[1] || ""
-        Node.new(:association, name.is_a?(String) ? name : nil, rule.values.grep(Node), rule.location)
-      when "assocs: assocs ',' assoc"
-        append_association(rule)
-      when /\A(?:call_args|opt_call_args): (?:args ',' )?assocs /
-        values = rule.values.dup
-        index = rule.signature.split[1] == "assocs" ? 0 : 2
-        hash = values[index]
-        values[index] = Node.new(:keyword_arguments, association_count(hash), [hash], rule.locations[index])
-        scoped_node(:sequence, rule.location, *values)
-      when /\A(?:lhs|var_lhs|mlhs_node): (?:user_variable|keyword_variable|backref)\z/
-        assignment_target(rule)
-      when IDENTIFIER_RULE, /\Abackref: t(?:NTH|BACK)_REF\z/
-        identifier(rule)
-      when /\Akeyword_variable:/
-        identifier(rule)
-      when "var_ref: user_variable"
-        read_local(rule.values.first)
-      when /\Aexpr: arg (?:keyword_in|tASSOC) @ @ /
-        close_pattern(rule.values[2])
-        node(rule.signature.start_with?("expr: arg tASSOC") ? :pattern_assignment : :match, rule)
-      when /\Aexpr: arg (?:keyword_in|tASSOC) \$@ p_in_kwarg /
-        close_pattern(rule.values[3])
-        node(rule.signature.start_with?("expr: arg tASSOC") ? :pattern_assignment : :match, rule)
-      when "p_in_kwarg: "
-        open_pattern(rule.line + 2, keys: false)
-      when "p_pktbl: "
-        @pattern_keys << {}
-        nil
-      when /\Ap_expr_basic: t(LBRACE|LPAREN) @ /
-        @pattern_keys.pop
-        lexer.in_kwarg = rule.values[1] if rule.signature.start_with?("p_expr_basic: tLBRACE")
-        default_value(rule)
-      when /\Ap_expr_basic: (?:p_const p_l(?:paren|bracket)|t(?:LBRACE|LPAREN) p_pktbl) /
-        @pattern_keys.pop
-        lexer.in_kwarg = rule.values[3] if rule.signature.start_with?("p_expr_basic: tLBRACE")
-        default_value(rule)
-      when "p_variable: tIDENTIFIER", "p_rest: tSTAR tIDENTIFIER"
-        declare_pattern_local(rule.values.last, rule.locations.last)
-        Node.new(:pattern_binding, rule.values.last, [], rule.locations.last)
-      when "p_kwrest: kwrest_mark tIDENTIFIER"
-        name = rule.values.last
-        if lexer.profile.on?(:pattern_checks_captures_in_alternative_operand)
-          declare_pattern_local(name, rule.locations.last)
-        else
-          reserve_numbered_name(name, rule.locations.last)
-          lexer.define_local(name)
-        end
-        Node.new(:pattern_keyword_rest, name, [], rule.locations.last)
-      when /\Ap_args_tail: tSTAR tIDENTIFIER\b/
-        name = rule.values[1]
-        declare_pattern_local(name, rule.locations[1])
-        binding = Node.new(:pattern_binding, name, [], rule.locations[1])
-        scoped_node(:sequence, rule.location, binding, rule.values[3])
-      when "p_alt: p_alt '|' $@ p_expr_basic"
-        pattern = @patterns.last
-        if pattern.names.any?
-          raise SemanticError.new("alternative pattern after variable capture", rule.locations[1])
-        end
-        pattern.alternative = false
-        node(:pattern_alternative, rule)
-      when "p_alt_begin: "
-        pattern = @patterns.last
-        previous = pattern.alternative
-        pattern.alternative = true
-        previous
-      when "p_alt: p_alt '|' p_alt_begin p_expr_basic"
-        if pattern_capture?(rule.values.first)
-          raise SemanticError.new("alternative pattern after variable capture", rule.locations[1])
-        end
-        @patterns.last.alternative = rule.values[2]
-        node(:pattern_alternative, rule)
-      when "p_alt: p_alt '|' p_expr_basic"
-        node(:pattern_alternative, rule)
-      when "p_expr_ref: '^' tLPAREN expr_value rparen"
-        node(:pattern_pin, rule)
-      when "p_var_ref: '^' tIDENTIFIER"
-        name = rule.values.last
-        unless lexer.scope.defined?(name)
-          raise SemanticError.new("#{name}: no such local variable", rule.locations.last)
-        end
-        default_value(rule)
-      when "p_kw_label: tSTRING_BEG string_contents tLABEL_END"
-        name = rule.values[1]
-        if name.is_a?(Node)
-          raise SemanticError.new("symbol literal with interpolation is not allowed", rule.location)
-        end
-        name || ""
-      when "p_kw: p_kw_label p_expr", "p_kw: p_kw_label"
-        name = rule.values.first
-        if name.is_a?(String) && @pattern_keys.last
-          if @pattern_keys.last.key?(name)
-            raise SemanticError.new("duplicated key name", rule.locations.first)
-          end
-          @pattern_keys.last[name] = true
-        end
-        if rule.values.length == 1
-          unless Lex::IDENTIFIER.match(name.b)&.to_s == name.b && !/\A[A-Z]/.match?(name.b)
-            raise SemanticError.new("key must be valid as local variables", rule.locations.first)
-          end
-          declare_pattern_local(name, rule.locations.first)
-          return Node.new(:pattern_binding, name, [], rule.locations.first)
-        end
-        default_value(rule)
-      when /\Af_bad_arg: t(CONSTANT|IVAR|GVAR|CVAR)\z/
-        kind = { "tCONSTANT" => "constant", "tIVAR" => "instance variable", "tGVAR" => "global variable", "tCVAR" => "class variable" }
-        raise SemanticError.new("formal argument cannot be a #{kind.fetch(rule.signature.split.last)}", rule.location)
-      when "cname: tIDENTIFIER"
-        raise SemanticError.new("class/module name must be CONSTANT", rule.location)
-      when "bvar: tIDENTIFIER"
-        name = rule.values.first
-        shadowed = validate_parameter(name, rule.location)
-        lexer.define_local(name, parameter: true) unless shadowed
-        name
-      when "f_marg: f_norm_arg"
-        name = rule.values.first
-        lexer.define_local(name)
-        name
-      when "f_arg_asgn: f_norm_arg", "f_label: tLABEL"
-        name = define_parameter(rule.values.first, rule.location, checked: rule.signature == "f_arg_asgn: f_norm_arg")
-        @context.last.current_argument = name
-        if rule.signature == "f_label: tLABEL"
-          @context.last.numbered_count = -1
-          lexer.in_argdef = false
-        end
-        name
-      when /\A(?:f_rest_marg|f_kwrest|f_rest_arg|f_block_arg): \S+ (?:tIDENTIFIER|f_norm_arg)\z/
-        define_parameter(rule.values.last, rule.locations.last)
-      when "f_norm_arg: tIDENTIFIER"
-        validate_parameter(rule.values.first, rule.location)
-        @context.last.numbered_count = -1
-        rule.values.first
-      when "f_arg_item: tLPAREN f_margs rparen"
-        lexer.define_local("(null)", parameter: true)
-        rule.values[1]
-      when /\Af_(?:block_)?kw(?:_\w+)?:/
-        @context.last.current_argument = nil
-        lexer.in_argdef = true
-        Node.new(:keyword_parameters, 1, rule.values.grep(Node), rule.location)
-      when /\Af_(?:block_)?kwarg(?:_\w+)?: \w+ ',' \w+\z/
-        left, _, right = rule.values
-        Node.new(:keyword_parameters, left.value + right.value, [left, right], left.location)
-      when /\A(?:f_opt|f_block_opt):/, "f_arg_item: f_arg_asgn"
-        @context.last.current_argument = nil
-        lexer.in_argdef = true unless rule.signature == "f_arg_item: f_arg_asgn"
-        default_value(rule)
-      when /\Ablock_param_def:/
-        @context.last.numbered_count = -1
-        @context.last.current_argument = nil
-        lexer.in_argdef = false
-        default_value(rule)
-      when "regexp_contents: "
-        []
-      when "regexp_contents: regexp_contents string_content"
-        rule.values.first << rule.values.last
-      when "regexp: tREGEXP_BEG regexp_contents tREGEXP_END"
-        compile_regexp(rule)
-      when "arg: arg tMATCH arg"
-        check_value(rule.values.first)
-        check_value(rule.values.last)
-        left = rule.values.first
-        if left.is_a?(Node) && left.kind == :regexp
-          left.value&.names&.each do |name|
-            next unless /\A[[:alpha:]_][[:alnum:]_]*\z/.match?(name)
-            next if /\A[[:upper:]]/.match?(name) || Keywords::TABLES.fetch(lexer.profile.version).key?(name)
-
-            reserve_numbered_name(name, left.location)
-            lexer.define_local(name)
-          end
-        end
-        node(:match, rule)
-      when /\A(?:primary_value|expr_value|arg_value|arg_rhs): \w+\z/
-        value = rule.values.first
-        check_value(value)
-        value
-      when /\Amethod_call: primary_value (?:call_op2? |tCOLON2 |'\[' )/
-        Node.new(:receiver_call, rule.values.first, rule.values.grep(Node), rule.location)
-      when "arg: lhs '=' arg"
-        check_value(rule.values.last)
-        node(:assignment, rule)
-      when /\Aprimary: tLBRACE /
-        Node.new(:literal, :hash, rule.values.grep(Node), rule.location)
-      when /\Asimple_numeric:/, /\Aprimary: tLBRACK /, "primary: strings"
-        node(:literal, rule)
-      when "arg: arg tANDOP arg", "arg: arg tOROP arg"
-        check_value(rule.values.first)
-        Node.new(:short_circuit, rule.values.first, rule.values.grep(Node), rule.location)
-      when /\Aarg: arg \S+ arg\z/
-        check_value(rule.values.first)
-        check_value(rule.values.last)
-        node(:operator, rule)
-      when "expr: expr keyword_and expr", "expr: expr keyword_or expr"
-        check_value(rule.values.first)
-        Node.new(:short_circuit, rule.values.first, rule.values.grep(Node), rule.location)
-      when /\Astring_content: tSTRING_DBEG/
-        lexer.change_stack(:cond, :pop, 5318)
-        lexer.change_stack(:cmdarg, :pop, 5319)
-        lexer.state!(rule.values[3], 5321)
-        node(:interpolation, rule)
-      when /\Astring_content: tSTRING_DVAR/
-        node(:interpolation, rule)
-      when "string_contents: string_contents string_content"
-        previous, content = rule.values
-        if content.is_a?(String) && !previous.is_a?(Node)
-          append_string(previous, content, rule.location)
-        else
-          default_value(rule)
-        end
-      when /\Aopt_block_param: block_param_def/
-        lexer.command_start = true
-        rule.values.first
-      when /\Aprimary: k_for\b/
-        body = scoped_node(:block, rule.location, rule.values[1], rule.values[-2])
-        iterable = rule.signature.include?("expr_value_do") ? rule.values[3] : rule.values[4]
-        scoped_node(:sequence, rule.location, iterable, body)
-      when /\Aprimary: k_(while|until)\b/, /\Astmt: stmt modifier_(while|until)\b/
-        node(:loop, rule)
-      when /\Aprimary: k_case\b/
-        node(:case, rule)
-      when /\Astmt: (?:keyword_END|k_END)\b/
-        node(:block, rule)
-      when /\A(?:primary|arg): keyword_defined\b/
-        node(:defined, rule)
-      when "k_return: keyword_return"
-        if return_in_class?
-          raise SemanticError.new("Invalid return in class/module body", rule.location)
-        end
-        rule.values.first
-      when /\A(?:primary|command|stmt): (?:k_(?:return(?:_arg)?|yield|break|next|redo|retry)|keyword_(?:yield|break|next|redo|retry))\b/
-        kind = rule.signature.split(" ", 3)[1].sub(/\A(?:k_|keyword_)/, "").to_sym
-        kind = :return if kind == :return_arg
-        node(kind, rule)
-      when /\Aopt_rescue: (?:k_|keyword_)rescue\b/
-        node(:rescue, rule)
-      when /\Aopt_ensure: (?:k_|keyword_)ensure\b/
-        node(:ensure, rule)
-      when /\Abodystmt: compstmt(?:_stmts)? (?:lex_ctxt )?opt_rescue\b/
-        handlers, otherwise = rule.values.drop(1).grep(Node).partition { |child| %i[rescue ensure].include?(child.kind) }
-        if handlers.any?
-          alternative = scoped_node(:rescue_else, rule.location, *otherwise) unless otherwise.empty?
-          scoped_node(:protected_body, rule.location, *handlers.reverse, rule.values.first, alternative)
-        else
-          rule.values.first
-        end
-      when /\A(?:stmt|command_rhs|arg_rhs): .* modifier_rescue /
-        rescue_body = scoped_node(:rescue, rule.locations.last, rule.values.last)
-        scoped_node(:sequence, rule.location, rescue_body, *rule.values[0...-1])
-      when /\A(?:primary: k_(?:if|unless)|if_tail: k_elsif)\b/
-        Node.new(:conditional, rule.values[3, 2], rule.values.grep(Node), rule.location)
-      when "opt_else: k_else compstmt"
-        rule.values.last
-      when /\Astmt: stmt modifier_(if|unless) expr_value\z/
-        Node.new(:conditional, [rule.values.first, nil], rule.values.grep(Node), rule.location)
-      when "term: '\\n'"
-        nil
+      if rule.parent
+        name = @midrule_handlers.fetch(rule.parent) { |parent| @midrule_handlers[parent] = Actions.handler(MIDRULES, parent) }
+        __send__(name, rule) if name
       else
-        @default_rules[rule.signature] = true
-        default_value(rule)
+        name = @reduction_handlers.fetch(rule.signature) { |signature| @reduction_handlers[signature] = Actions.handler(REDUCTIONS, signature) }
+        name ? __send__(name, rule) : default_value(rule)
       end
     end
 
     private
 
-    def midrule(rule)
-      lexer = @lexer
-      case rule.parent
-      when /\Aprogram: \$@ /
-        lexer.state!(Lex::EXPR_BEG, rule.line + 1)
-        if nested_command_stack?
-          lexer.change_stack(:cmdarg, :push, 13211, 0)
-          lexer.change_stack(:cond, :push, 13212, 0)
-        else
-          lexer.change_stack(:cmdarg, :set, 11178, 0)
-        end
-      when /\Astmt: keyword_alias/, /\Aundef_list:/
-        lexer.state!(Lex::EXPR_FNAME | Lex::EXPR_FITEM, rule.line + 1)
-      when /\Adefs_head:/
-        lexer.state!(Lex::EXPR_FNAME, 2095)
-        lexer.in_argdef = true
-      when /\Aprimary: k_def fname /
-        enter_scope(:method) if rule.position == 2
-      when /\Aprimary: k_def singleton /
-        if rule.position == 3
-          lexer.state!(Lex::EXPR_FNAME, rule.line)
-        elsif rule.position == 5
-          lexer.state!(Lex::EXPR_ENDFN | Lex::EXPR_LABEL, rule.line + 4)
-          enter_scope(:method)
-        end
-      when /\Aexpr_value_do:/
-        rule.position.zero? ? lexer.change_stack(:cond, :push, 2125, 1) : lexer.change_stack(:cond, :pop, 2125)
-      when /\Aprimary: k_(?:for|while|until) .*\$@ expr_value do \$@ /
-        push = rule.parent.start_with?("primary: k_for") ? rule.position == 3 : rule.position == 1
-        lexer.change_stack(:cond, push ? :push : :pop, rule.line, 1)
-      when /\Acommand_args:/
-        unless nested_command_stack?
-          saved = lexer.bitstack(:cmdarg)
-          lexer.change_stack(:cmdarg, :push, 2539, 1)
-          return saved
-        end
-        opened = %w<'(' tLPAREN tLPAREN_ARG '[' tLBRACK>.include?(rule.lookahead&.symbol)
-        lexer.change_stack(:cmdarg, :pop, 3098) if opened
-        lexer.change_stack(:cmdarg, :push, 3099, 1)
-        lexer.change_stack(:cmdarg, :push, 3100, 0) if opened
-      when /\Aprimary: k_begin/
-        if nested_command_stack?
-          lexer.change_stack(:cmdarg, :push, 3252, 0)
-        else
-          saved = lexer.bitstack(:cmdarg)
-          lexer.change_stack(:cmdarg, :set, 2682, 0)
-          saved
-        end
-      when /\Astmt_or_begin: keyword_BEGIN\b/
-        raise SemanticError.new("BEGIN is permitted only at toplevel", rule.locations.first)
-      when /\Aprimary: tLPAREN_ARG/
-        lexer.state!(Lex::EXPR_ENDARG, rule.line)
-      when /\Asingleton: '\('/
-        lexer.state!(Lex::EXPR_BEG, rule.line)
-      when /\Aprimary: k_class tLSHFT/
-        enter_scope(:singleton_class) if rule.position > 2
-      when /\Aprimary: k_(class|module)/
-        kind = rule.parent.start_with?("primary: k_class") ? :class : :module
-        if in_method?
-          raise SemanticError.new("#{kind} definition in method body", rule.locations.first)
-        end
-        enter_scope(kind)
-      when /\A(?:brace_body|do_body):/
-        enter_scope(:block, closed: false) if rule.position.zero?
-        block_stack(rule)
-      when /\Alambda:/
-        if rule.position == 1
-          enter_scope(:block, closed: false)
-          previous = lexer.lpar_beg
-          lexer.lpar_beg = lexer.paren_nest
-          previous
-        elsif rule.position > 3
-          lexer.change_stack(:cmdarg, :push, 4126, 0)
-        end
-      when /\Af_arglist:/
-        was_kwarg = lexer.in_kwarg
-        lexer.in_kwarg = true
-        lexer.in_argdef = true
-        lexer.state!(lexer.state | Lex::EXPR_LABEL, 5508)
-        was_kwarg
-      when /\Af_eq:/
-        lexer.in_argdef = false
-      when /\Asuperclass:/
-        lexer.state!(Lex::EXPR_BEG, 5465)
-        lexer.command_start = true
-      when /\Astring_content: tSTRING_DBEG/
-        case rule.position
-        when 1
-          lexer.change_stack(:cmdarg, :push, 5296, 0)
-          lexer.change_stack(:cond, :push, 5297, 0)
-        when 3
-          state = lexer.state
-          lexer.state!(Lex::EXPR_BEG, 5306)
-          state
-        end
-      when /\Astring_content: tSTRING_DVAR/
-        lexer.state!(Lex::EXPR_BEG, 5283)
-      when /\Aexpr: arg (?:keyword_in|tASSOC) @ @ /
-        open_pattern(rule.line + 2) if rule.position == 2
-      when /\Ap_case_body: keyword_in @ @ /
-        open_pattern(rule.line + 1) if rule.position == 1
-        close_position = rule.parent.start_with?("p_case_body: keyword_in @ @ @ ") ? 6 : 5
-        close_pattern(rule.values[1]) if rule.position == close_position
-      when /\Ap_case_body: keyword_in p_in_kwarg /
-        close_pattern(rule.values[1])
-      when "p_alt: p_alt '|' $@ p_expr_basic"
-        @patterns.last.alternative = true
-      when /\Ap_expr_basic: t(?:LBRACE|LPAREN) @ /
-        @pattern_keys << {}
-        previous = lexer.in_kwarg
-        lexer.in_kwarg = false if rule.parent.start_with?("p_expr_basic: tLBRACE")
-        previous
-      when /\Ap_expr_basic: tLBRACE p_pktbl /
-        previous = lexer.in_kwarg
-        lexer.in_kwarg = false
-        previous
+    attr_reader :lexer
+
+    def reduce_program(rule)
+      if nested_command_stack?
+        lexer.change_stack(:cmdarg, :pop, 13252)
+        lexer.change_stack(:cond, :pop, 13253)
+      else
+        lexer.change_stack(:cmdarg, :set, 11199, 0)
       end
+      rule.values.last
+    end
+
+    def reduce_def_keyword(rule)
+      lexer.in_argdef = true
+      rule.values.first
+    end
+
+    def reduce_def_name(rule)
+      reserve_numbered_name(rule.values.first, rule.location)
+      enter_scope(:method)
+      rule.values.first
+    end
+
+    def reduce_defn_head(rule)
+      rule.values.last
+    end
+
+    def reduce_defs_head(rule)
+      lexer.state!(Lex::EXPR_ENDFN | Lex::EXPR_LABEL, rule.line + 7)
+      scoped_node(:method_receiver, rule.location, rule.values[1])
+    end
+
+    def reduce_method_definition(rule)
+      exit_scope
+      values = rule.values
+      receiver = values.first if values.first.is_a?(Node) && values.first.kind == :method_receiver
+      body = receiver ? values.drop(1) : values
+      if rule.signature.include?(" modifier_rescue ")
+        body = [scoped_node(:rescue, rule.locations.last, body.last), *body[0...-1]]
+      end
+      scoped_node(:sequence, rule.location, receiver, scoped_node(:method, rule.location, *body))
+    end
+
+    def reduce_legacy_method_definition(rule)
+      exit_scope
+      receiver = rule.values[1] if rule.signature.start_with?("primary: k_def singleton")
+      body = scoped_node(:method, rule.location, *rule.values[-3, 2])
+      scoped_node(:sequence, rule.location, receiver, body)
+    end
+
+    def reduce_singleton_class(rule)
+      exit_scope
+      scope_with_header(:singleton_class, rule)
+    end
+
+    def reduce_class(rule)
+      exit_scope
+      scope_with_header(:class, rule)
+    end
+
+    def reduce_module(rule)
+      exit_scope
+      scope_with_header(:module, rule)
+    end
+
+    def reduce_block_body(rule)
+      if !nested_command_stack?
+        lexer.change_stack(:cmdarg, :set, rule.line + 6, rule.values[1])
+      elsif rule.signature.start_with?("do_body")
+        lexer.change_stack(:cmdarg, :pop, 4367)
+      end
+      exit_scope
+      node(:block, rule)
+    end
+
+    def reduce_lambda(rule)
+      lexer.lpar_beg = rule.values[1]
+      lexer.change_stack(:cmdarg, :pop, 4134)
+      exit_scope
+      node(:block, rule)
+    end
+
+    def reduce_command_args_nested(rule)
+      argument_closing = rule.lookahead&.symbol == "tLBRACE_ARG"
+      lexer.change_stack(:cmdarg, :pop, 3115) if argument_closing
+      lexer.change_stack(:cmdarg, :pop, 3116)
+      lexer.change_stack(:cmdarg, :push, 3117, 0) if argument_closing
+      rule.values.last
+    end
+
+    def reduce_command_args(rule)
+      lexer.change_stack(:cmdarg, :set, 2544, rule.values.first)
+      rule.values.last
+    end
+
+    def reduce_begin_nested(rule)
+      lexer.change_stack(:cmdarg, :pop, 3259)
+      rule.values[2]
+    end
+
+    def reduce_begin(rule)
+      lexer.change_stack(:cmdarg, :set, 2691, rule.values[1])
+      rule.values[2]
+    end
+
+    def reduce_expr_value_do(rule)
+      rule.values[1]
+    end
+
+    def reduce_operator_method_name(rule)
+      lexer.state!(Lex::EXPR_ENDFN, 2562)
+      rule.values.first
+    end
+
+    def reduce_symbol(rule)
+      lexer.state!(Lex::EXPR_END, rule.line + 2)
+      name = rule.values[1]
+      name ||= rule.signature.start_with?("ssym:") ? rule.locations[1].slice : ""
+      Node.new(:symbol, name.is_a?(String) ? name : nil, rule.values.grep(Node), rule.location)
+    end
+
+    def reduce_parenthesized_parameters(rule)
+      add_forwarding_parameters if rule.signature.include?("args_forward")
+      lexer.state!(Lex::EXPR_BEG, rule.line + 6)
+      lexer.command_start = true
+      lexer.in_argdef = false
+      default_value(rule)
+    end
+
+    def reduce_unparenthesized_parameters(rule)
+      lexer.in_kwarg = !!rule.values.first
+      lexer.in_argdef = false
+      lexer.state!(Lex::EXPR_BEG, 5516)
+      lexer.command_start = true
+      rule.values[1]
+    end
+
+    def reduce_optional_parameter_list(rule)
+      lexer.in_argdef = false
+      @context.last.numbered_count = -1 if rule.signature.start_with?("f_larglist: '('")
+      default_value(rule)
+    end
+
+    def reduce_forwarding_parameters(rule)
+      add_forwarding_parameters
+      rule.values.first
+    end
+
+    def reduce_keyword_parameters_tail(rule)
+      lexer.define_local("(null)", parameter: true)
+      rule.values.drop(1).each { |name| lexer.define_local(name, parameter: true) if name.is_a?(String) }
+      default_value(rule)
+    end
+
+    def reduce_optional_block_parameter(rule)
+      rule.values.last
+    end
+
+    def reduce_anonymous_parameter(rule)
+      name = { "restarg_mark" => "*", "kwrest_mark" => "**", "blkarg_mark" => "&" }.fetch(rule.signature.split.last)
+      lexer.define_local(name, parameter: true)
+      name
+    end
+
+    def reduce_forwarding_arguments(rule)
+      require_forwarding("...", "unexpected ...", rule.location)
+      default_value(rule)
+    end
+
+    def reduce_anonymous_block_argument(rule)
+      require_forwarding("&", "no anonymous block parameter", rule.location,
+        separate: lexer.profile.on?(:forward_all_excludes_block_forwarding))
+      default_value(rule)
+    end
+
+    def reduce_anonymous_rest_argument(rule)
+      require_forwarding("*", "no anonymous rest parameter", rule.locations.last, separate: true)
+      default_value(rule)
+    end
+
+    def reduce_anonymous_keyword_argument(rule)
+      require_forwarding("**", "no anonymous keyword rest parameter", rule.location, separate: true)
+      node(:association_splat, rule)
+    end
+
+    def reduce_keyword_splat(rule)
+      node(:association_splat, rule)
+    end
+
+    def reduce_label_association(rule)
+      Node.new(:association, rule.values.first, rule.values.grep(Node), rule.location)
+    end
+
+    def reduce_association(rule)
+      key = rule.values.first
+      name = key.value if key.is_a?(Node) && key.kind == :symbol
+      Node.new(:association, name, rule.values.grep(Node), rule.location)
+    end
+
+    def reduce_quoted_label_association(rule)
+      name = rule.values[1] || ""
+      Node.new(:association, name.is_a?(String) ? name : nil, rule.values.grep(Node), rule.location)
+    end
+
+    def reduce_keyword_arguments(rule)
+      values = rule.values.dup
+      index = rule.signature.split[1] == "assocs" ? 0 : 2
+      hash = values[index]
+      values[index] = Node.new(:keyword_arguments, association_count(hash), [hash], rule.locations[index])
+      scoped_node(:sequence, rule.location, *values)
+    end
+
+    def reduce_variable_reference(rule)
+      read_local(rule.values.first)
+    end
+
+    def reduce_one_line_pattern(rule)
+      close_pattern(rule.values[2])
+      node(rule.signature.start_with?("expr: arg tASSOC") ? :pattern_assignment : :match, rule)
+    end
+
+    def reduce_legacy_one_line_pattern(rule)
+      close_pattern(rule.values[3])
+      node(rule.signature.start_with?("expr: arg tASSOC") ? :pattern_assignment : :match, rule)
+    end
+
+    def reduce_pattern_keyword_context(rule)
+      open_pattern(rule.line + 2, keys: false)
+    end
+
+    def reduce_pattern_key_table(rule)
+      @pattern_keys << {}
+      nil
+    end
+
+    def reduce_grouped_pattern_with_midrule(rule)
+      @pattern_keys.pop
+      lexer.in_kwarg = rule.values[1] if rule.signature.start_with?("p_expr_basic: tLBRACE")
+      default_value(rule)
+    end
+
+    def reduce_grouped_pattern(rule)
+      @pattern_keys.pop
+      lexer.in_kwarg = rule.values[3] if rule.signature.start_with?("p_expr_basic: tLBRACE")
+      default_value(rule)
+    end
+
+    def reduce_pattern_variable(rule)
+      declare_pattern_local(rule.values.last, rule.locations.last)
+      Node.new(:pattern_binding, rule.values.last, [], rule.locations.last)
+    end
+
+    def reduce_pattern_keyword_rest(rule)
+      name = rule.values.last
+      if lexer.profile.on?(:pattern_checks_captures_in_alternative_operand)
+        declare_pattern_local(name, rule.locations.last)
+      else
+        reserve_numbered_name(name, rule.locations.last)
+        lexer.define_local(name)
+      end
+      Node.new(:pattern_keyword_rest, name, [], rule.locations.last)
+    end
+
+    def reduce_pattern_rest_arguments(rule)
+      name = rule.values[1]
+      declare_pattern_local(name, rule.locations[1])
+      binding = Node.new(:pattern_binding, name, [], rule.locations[1])
+      scoped_node(:sequence, rule.location, binding, rule.values[3])
+    end
+
+    def reduce_alternative_pattern_with_midrule(rule)
+      pattern = @patterns.last
+      if pattern.names.any?
+        raise SemanticError.new("alternative pattern after variable capture", rule.locations[1])
+      end
+      pattern.alternative = false
+      node(:pattern_alternative, rule)
+    end
+
+    def reduce_alternative_pattern_begin(rule)
+      pattern = @patterns.last
+      previous = pattern.alternative
+      pattern.alternative = true
+      previous
+    end
+
+    def reduce_alternative_pattern_with_begin(rule)
+      if pattern_capture?(rule.values.first)
+        raise SemanticError.new("alternative pattern after variable capture", rule.locations[1])
+      end
+      @patterns.last.alternative = rule.values[2]
+      node(:pattern_alternative, rule)
+    end
+
+    def reduce_alternative_pattern(rule)
+      node(:pattern_alternative, rule)
+    end
+
+    def reduce_pinned_expression(rule)
+      node(:pattern_pin, rule)
+    end
+
+    def reduce_pinned_variable(rule)
+      name = rule.values.last
+      unless lexer.scope.defined?(name)
+        raise SemanticError.new("#{name}: no such local variable", rule.locations.last)
+      end
+      default_value(rule)
+    end
+
+    def reduce_quoted_pattern_key(rule)
+      name = rule.values[1]
+      if name.is_a?(Node)
+        raise SemanticError.new("symbol literal with interpolation is not allowed", rule.location)
+      end
+      name || ""
+    end
+
+    def reduce_pattern_key(rule)
+      name = rule.values.first
+      if name.is_a?(String) && @pattern_keys.last
+        if @pattern_keys.last.key?(name)
+          raise SemanticError.new("duplicated key name", rule.locations.first)
+        end
+        @pattern_keys.last[name] = true
+      end
+      if rule.values.length == 1
+        unless Lex::IDENTIFIER.match(name.b)&.to_s == name.b && !/\A[A-Z]/.match?(name.b)
+          raise SemanticError.new("key must be valid as local variables", rule.locations.first)
+        end
+        declare_pattern_local(name, rule.locations.first)
+        return Node.new(:pattern_binding, name, [], rule.locations.first)
+      end
+      default_value(rule)
+    end
+
+    def reduce_bad_parameter(rule)
+      kind = { "tCONSTANT" => "constant", "tIVAR" => "instance variable", "tGVAR" => "global variable", "tCVAR" => "class variable" }
+      raise SemanticError.new("formal argument cannot be a #{kind.fetch(rule.signature.split.last)}", rule.location)
+    end
+
+    def reduce_lowercase_class_name(rule)
+      raise SemanticError.new("class/module name must be CONSTANT", rule.location)
+    end
+
+    def reduce_block_local_variable(rule)
+      name = rule.values.first
+      shadowed = validate_parameter(name, rule.location)
+      lexer.define_local(name, parameter: true) unless shadowed
+      name
+    end
+
+    def reduce_destructured_parameter(rule)
+      name = rule.values.first
+      lexer.define_local(name)
+      name
+    end
+
+    def reduce_parameter_assignment(rule)
+      name = define_parameter(rule.values.first, rule.location, checked: rule.signature == "f_arg_asgn: f_norm_arg")
+      @context.last.current_argument = name
+      if rule.signature == "f_label: tLABEL"
+        @context.last.numbered_count = -1
+        lexer.in_argdef = false
+      end
+      name
+    end
+
+    def reduce_named_rest_parameter(rule)
+      define_parameter(rule.values.last, rule.locations.last)
+    end
+
+    def reduce_normal_parameter(rule)
+      validate_parameter(rule.values.first, rule.location)
+      @context.last.numbered_count = -1
+      rule.values.first
+    end
+
+    def reduce_destructured_parameter_group(rule)
+      lexer.define_local("(null)", parameter: true)
+      rule.values[1]
+    end
+
+    def reduce_keyword_parameter(rule)
+      @context.last.current_argument = nil
+      lexer.in_argdef = true
+      Node.new(:keyword_parameters, 1, rule.values.grep(Node), rule.location)
+    end
+
+    def reduce_keyword_parameter_list(rule)
+      left, _, right = rule.values
+      Node.new(:keyword_parameters, left.value + right.value, [left, right], left.location)
+    end
+
+    def reduce_optional_parameter(rule)
+      @context.last.current_argument = nil
+      lexer.in_argdef = true unless rule.signature == "f_arg_item: f_arg_asgn"
+      default_value(rule)
+    end
+
+    def reduce_block_parameter_definition(rule)
+      @context.last.numbered_count = -1
+      @context.last.current_argument = nil
+      lexer.in_argdef = false
+      default_value(rule)
+    end
+
+    def reduce_empty_regexp_contents(rule)
+      []
+    end
+
+    def reduce_regexp_contents(rule)
+      rule.values.first << rule.values.last
+    end
+
+    def reduce_match_operator(rule)
+      check_value(rule.values.first)
+      check_value(rule.values.last)
+      left = rule.values.first
+      if left.is_a?(Node) && left.kind == :regexp
+        left.value&.names&.each do |name|
+          next unless /\A[[:alpha:]_][[:alnum:]_]*\z/.match?(name)
+          next if /\A[[:upper:]]/.match?(name) || Keywords::TABLES.fetch(lexer.profile.version).key?(name)
+
+          reserve_numbered_name(name, left.location)
+          lexer.define_local(name)
+        end
+      end
+      node(:match, rule)
+    end
+
+    def reduce_value_expression(rule)
+      value = rule.values.first
+      check_value(value)
+      value
+    end
+
+    def reduce_receiver_call(rule)
+      Node.new(:receiver_call, rule.values.first, rule.values.grep(Node), rule.location)
+    end
+
+    def reduce_hash_literal(rule)
+      Node.new(:literal, :hash, rule.values.grep(Node), rule.location)
+    end
+
+    def reduce_literal(rule)
+      node(:literal, rule)
+    end
+
+    def reduce_logical_operator(rule)
+      check_value(rule.values.first)
+      Node.new(:short_circuit, rule.values.first, rule.values.grep(Node), rule.location)
+    end
+
+    def reduce_binary_operator(rule)
+      check_value(rule.values.first)
+      check_value(rule.values.last)
+      node(:operator, rule)
+    end
+
+    def reduce_logical_keyword(rule)
+      check_value(rule.values.first)
+      Node.new(:short_circuit, rule.values.first, rule.values.grep(Node), rule.location)
+    end
+
+    def reduce_embedded_expression(rule)
+      lexer.change_stack(:cond, :pop, 5318)
+      lexer.change_stack(:cmdarg, :pop, 5319)
+      lexer.state!(rule.values[3], 5321)
+      node(:interpolation, rule)
+    end
+
+    def reduce_embedded_variable(rule)
+      node(:interpolation, rule)
+    end
+
+    def reduce_string_contents(rule)
+      previous, content = rule.values
+      if content.is_a?(String) && !previous.is_a?(Node)
+        append_string(previous, content, rule.location)
+      else
+        default_value(rule)
+      end
+    end
+
+    def reduce_block_parameters(rule)
+      lexer.command_start = true
+      rule.values.first
+    end
+
+    def reduce_for_loop(rule)
+      body = scoped_node(:block, rule.location, rule.values[1], rule.values[-2])
+      iterable = rule.signature.include?("expr_value_do") ? rule.values[3] : rule.values[4]
+      scoped_node(:sequence, rule.location, iterable, body)
+    end
+
+    def reduce_while_loop(rule)
+      node(:loop, rule)
+    end
+
+    def reduce_case(rule)
+      node(:case, rule)
+    end
+
+    def reduce_end_block(rule)
+      node(:block, rule)
+    end
+
+    def reduce_defined(rule)
+      node(:defined, rule)
+    end
+
+    def reduce_return_keyword(rule)
+      if return_in_class?
+        raise SemanticError.new("Invalid return in class/module body", rule.location)
+      end
+      rule.values.first
+    end
+
+    def reduce_jump(rule)
+      kind = rule.signature.split(" ", 3)[1].sub(/\A(?:k_|keyword_)/, "").to_sym
+      kind = :return if kind == :return_arg
+      node(kind, rule)
+    end
+
+    def reduce_rescue_clause(rule)
+      node(:rescue, rule)
+    end
+
+    def reduce_ensure_clause(rule)
+      node(:ensure, rule)
+    end
+
+    def reduce_body_statement(rule)
+      handlers, otherwise = rule.values.drop(1).grep(Node).partition { |child| %i[rescue ensure].include?(child.kind) }
+      if handlers.any?
+        alternative = scoped_node(:rescue_else, rule.location, *otherwise) unless otherwise.empty?
+        scoped_node(:protected_body, rule.location, *handlers.reverse, rule.values.first, alternative)
+      else
+        rule.values.first
+      end
+    end
+
+    def reduce_rescue_modifier(rule)
+      rescue_body = scoped_node(:rescue, rule.locations.last, rule.values.last)
+      scoped_node(:sequence, rule.location, rescue_body, *rule.values[0...-1])
+    end
+
+    def reduce_conditional(rule)
+      Node.new(:conditional, rule.values[3, 2], rule.values.grep(Node), rule.location)
+    end
+
+    def reduce_else_clause(rule)
+      rule.values.last
+    end
+
+    def reduce_conditional_modifier(rule)
+      Node.new(:conditional, [rule.values.first, nil], rule.values.grep(Node), rule.location)
+    end
+
+    def reduce_newline_terminator(rule)
+      nil
+    end
+
+    def midrule_program(rule)
+      lexer.state!(Lex::EXPR_BEG, rule.line + 1)
+      if nested_command_stack?
+        lexer.change_stack(:cmdarg, :push, 13211, 0)
+        lexer.change_stack(:cond, :push, 13212, 0)
+      else
+        lexer.change_stack(:cmdarg, :set, 11178, 0)
+      end
+    end
+
+    def midrule_method_name_list(rule)
+      lexer.state!(Lex::EXPR_FNAME | Lex::EXPR_FITEM, rule.line + 1)
+    end
+
+    def midrule_singleton_method_head(rule)
+      lexer.state!(Lex::EXPR_FNAME, 2095)
+      lexer.in_argdef = true
+    end
+
+    def midrule_method_definition(rule)
+      enter_scope(:method) if rule.position == 2
+    end
+
+    def midrule_singleton_method_definition(rule)
+      if rule.position == 3
+        lexer.state!(Lex::EXPR_FNAME, rule.line)
+      elsif rule.position == 5
+        lexer.state!(Lex::EXPR_ENDFN | Lex::EXPR_LABEL, rule.line + 4)
+        enter_scope(:method)
+      end
+    end
+
+    def midrule_expr_value_do(rule)
+      rule.position.zero? ? lexer.change_stack(:cond, :push, 2125, 1) : lexer.change_stack(:cond, :pop, 2125)
+    end
+
+    def midrule_loop_condition(rule)
+      push = rule.parent.start_with?("primary: k_for") ? rule.position == 3 : rule.position == 1
+      lexer.change_stack(:cond, push ? :push : :pop, rule.line, 1)
+    end
+
+    def midrule_command_args(rule)
+      unless nested_command_stack?
+        saved = lexer.bitstack(:cmdarg)
+        lexer.change_stack(:cmdarg, :push, 2539, 1)
+        return saved
+      end
+      opened = %w<'(' tLPAREN tLPAREN_ARG '[' tLBRACK>.include?(rule.lookahead&.symbol)
+      lexer.change_stack(:cmdarg, :pop, 3098) if opened
+      lexer.change_stack(:cmdarg, :push, 3099, 1)
+      lexer.change_stack(:cmdarg, :push, 3100, 0) if opened
+    end
+
+    def midrule_begin(rule)
+      if nested_command_stack?
+        lexer.change_stack(:cmdarg, :push, 3252, 0)
+      else
+        saved = lexer.bitstack(:cmdarg)
+        lexer.change_stack(:cmdarg, :set, 2682, 0)
+        saved
+      end
+    end
+
+    def midrule_begin_block(rule)
+      raise SemanticError.new("BEGIN is permitted only at toplevel", rule.locations.first)
+    end
+
+    def midrule_parenthesized_argument(rule)
+      lexer.state!(Lex::EXPR_ENDARG, rule.line)
+    end
+
+    def midrule_singleton_expression(rule)
+      lexer.state!(Lex::EXPR_BEG, rule.line)
+    end
+
+    def midrule_singleton_class(rule)
+      enter_scope(:singleton_class) if rule.position > 2
+    end
+
+    def midrule_class_or_module(rule)
+      kind = rule.parent.start_with?("primary: k_class") ? :class : :module
+      if in_method?
+        raise SemanticError.new("#{kind} definition in method body", rule.locations.first)
+      end
+      enter_scope(kind)
+    end
+
+    def midrule_block_body(rule)
+      enter_scope(:block, closed: false) if rule.position.zero?
+      block_stack(rule)
+    end
+
+    def midrule_lambda(rule)
+      if rule.position == 1
+        enter_scope(:block, closed: false)
+        previous = lexer.lpar_beg
+        lexer.lpar_beg = lexer.paren_nest
+        previous
+      elsif rule.position > 3
+        lexer.change_stack(:cmdarg, :push, 4126, 0)
+      end
+    end
+
+    def midrule_unparenthesized_parameters(rule)
+      was_kwarg = lexer.in_kwarg
+      lexer.in_kwarg = true
+      lexer.in_argdef = true
+      lexer.state!(lexer.state | Lex::EXPR_LABEL, 5508)
+      was_kwarg
+    end
+
+    def midrule_default_value_start(rule)
+      lexer.in_argdef = false
+    end
+
+    def midrule_superclass(rule)
+      lexer.state!(Lex::EXPR_BEG, 5465)
+      lexer.command_start = true
+    end
+
+    def midrule_embedded_expression(rule)
+      case rule.position
+      when 1
+        lexer.change_stack(:cmdarg, :push, 5296, 0)
+        lexer.change_stack(:cond, :push, 5297, 0)
+      when 3
+        state = lexer.state
+        lexer.state!(Lex::EXPR_BEG, 5306)
+        state
+      end
+    end
+
+    def midrule_embedded_variable(rule)
+      lexer.state!(Lex::EXPR_BEG, 5283)
+    end
+
+    def midrule_one_line_pattern(rule)
+      open_pattern(rule.line + 2) if rule.position == 2
+    end
+
+    def midrule_case_in_clause(rule)
+      open_pattern(rule.line + 1) if rule.position == 1
+      close_position = rule.parent.start_with?("p_case_body: keyword_in @ @ @ ") ? 6 : 5
+      close_pattern(rule.values[1]) if rule.position == close_position
+    end
+
+    def midrule_legacy_case_in_clause(rule)
+      close_pattern(rule.values[1])
+    end
+
+    def midrule_alternative_pattern(rule)
+      @patterns.last.alternative = true
+    end
+
+    def midrule_grouped_pattern(rule)
+      @pattern_keys << {}
+      previous = lexer.in_kwarg
+      lexer.in_kwarg = false if rule.parent.start_with?("p_expr_basic: tLBRACE")
+      previous
+    end
+
+    def midrule_hash_pattern(rule)
+      previous = lexer.in_kwarg
+      lexer.in_kwarg = false
+      previous
     end
 
     def enter_scope(kind, closed: true)
