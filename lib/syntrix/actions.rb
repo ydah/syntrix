@@ -15,6 +15,7 @@ module Syntrix
     ARGUMENT_SYMBOLS = %w[paren_args opt_paren_args command_args call_args].freeze
     KEYWORD_ARGUMENTS = %i[keyword_arguments association associations association_splat].freeze
     NON_SETTER_OPERATORS = %w[== === != <= >=].freeze
+    LITERAL_KEYWORDS = %w[keyword__FILE__ keyword__LINE__ keyword__ENCODING__].freeze
     REDUCTIONS = Ractor.make_shareable({
       reduce_program: [/\Aprogram: \$@ /],
       reduce_def_keyword: ["k_def: keyword_def"],
@@ -100,7 +101,8 @@ module Syntrix
       reduce_value_expression: [/\A(?:primary_value|expr_value|arg_value|arg_rhs): \w+\z/],
       reduce_receiver_call: [/\Amethod_call: primary_value (?:call_op2? |tCOLON2 |'\[' )/],
       reduce_hash_literal: [/\Aprimary: tLBRACE /],
-      reduce_literal: [/\Asimple_numeric:/, /\Aprimary: tLBRACK /, "primary: strings"],
+      reduce_literal: [/\Asimple_numeric:/, /\Aprimary: tLBRACK /, /\Aprimary: (?:strings|xstring|words|qwords|symbols|qsymbols)\z/],
+      reduce_singleton: [/\Asingleton: '\(' /, "singleton: value_expr_singleton_expr"],
       reduce_logical_operator: ["arg: arg tANDOP arg", "arg: arg tOROP arg"],
       reduce_binary_operator: [/\Aarg: arg \S+ arg\z/],
       reduce_logical_keyword: ["expr: expr keyword_and expr", "expr: expr keyword_or expr"],
@@ -717,6 +719,14 @@ module Syntrix
       Node.new(:receiver_call, rule.values.first, rule.values.grep(Node), rule.location)
     end
 
+    def reduce_singleton(rule)
+      expression = rule.values[rule.signature.start_with?("singleton: '('") ? 2 : 0]
+      if singleton_literal?(expression)
+        raise SemanticError.new("can't define singleton method for literals", expression.location)
+      end
+      default_value(rule)
+    end
+
     def reduce_hash_literal(rule)
       Node.new(:literal, :hash, rule.values.grep(Node), rule.location)
     end
@@ -1053,6 +1063,17 @@ module Syntrix
       return unless name.is_a?(String) && !name.valid_encoding?
 
       raise SemanticError.new("invalid symbol", location)
+    end
+
+    def singleton_literal?(node)
+      return false unless node.is_a?(Node)
+
+      case node.kind
+      when :literal then node.value != :hash
+      when :regexp then true
+      when :symbol then node.children.empty? || profile.on?(:singleton_rejects_interpolated_symbols)
+      else LITERAL_KEYWORDS.include?(node.kind)
+      end
     end
 
     def setter_name?(name)

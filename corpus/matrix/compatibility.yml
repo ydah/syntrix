@@ -266,3 +266,27 @@ forwarding-in-lambda-body:
   source: "def f(a, ...) = ->(x) { g(...) }"
   since: "3.0"
   until:
+singleton-method-on-literal:
+  source: "def (-1).f; end"
+  since:
+  until:
+singleton-method-on-word-list:
+  source: "def (%w[a]).f; end"
+  since:
+  until:
+singleton-method-on-file-keyword:
+  source: "def (__FILE__).f; end"
+  since:
+  until:
+singleton-method-on-bare-file-keyword:
+  source: "def __FILE__.f; end"
+  since: "2.5"
+  until: "4.0"
+singleton-method-on-interpolated-symbol:
+  source: 'def (:"a#{x}").f; end'
+  since: "2.5"
+  until: "3.3"
+singleton-method-on-expression:
+  source: "def ({}).f; end; def (1..2).f; end; def (x = 1).f; end"
+  since: "2.5"
+  until:

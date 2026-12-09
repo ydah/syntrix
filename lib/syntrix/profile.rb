@@ -34,7 +34,8 @@ module Syntrix
       parser_rejects_index_assignment_arguments: [3, 4],
       parser_rewords_numbered_parameter_errors: [4, 0],
       parser_rejects_forwarding_in_lambda_parameters: [3, 4],
-      parser_rejects_return_in_singleton_class: [3, 4]
+      parser_rejects_return_in_singleton_class: [3, 4],
+      singleton_rejects_interpolated_symbols: [3, 3]
     })
     BEFORE = Ractor.make_shareable({
       lexer_rejects_circular_argument_references: [3, 4],
