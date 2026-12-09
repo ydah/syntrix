@@ -1,0 +1,77 @@
+---
+tag: v3_1_7
+commit: 0a3704f218f0aec7f92f3a46a2293175b0a7d2b3
+sha256: 2e421727cf0819c98ffa3fe969f8298e019d1c7f73202622c1a7ce306ddcdcb7
+compile_sha256: c08b5df978b4369deb632435576fc1a231b99cfd35f3adb641a1c3242661c922
+keywords_sha256: bb53b74e46998ce44713646ad68d7faad05d970642588cc35c469662b96f0f5a
+prepared_sha256: 229934904593109bb5e8011bd6416ed38527bc70dda6e928f8239da7d3a418ce
+preprocessing:
+- line: 1248
+  original: "%token tUPLUS\t\tRUBY_TOKEN(UPLUS)  \"unary+\""
+  prepared: "%token tUPLUS\t\t\"unary+\""
+- line: 1249
+  original: "%token tUMINUS\t\tRUBY_TOKEN(UMINUS) \"unary-\""
+  prepared: "%token tUMINUS\t\t\"unary-\""
+- line: 1250
+  original: "%token tPOW\t\tRUBY_TOKEN(POW)    \"**\""
+  prepared: "%token tPOW\t\t\"**\""
+- line: 1251
+  original: "%token tCMP\t\tRUBY_TOKEN(CMP)    \"<=>\""
+  prepared: "%token tCMP\t\t\"<=>\""
+- line: 1252
+  original: "%token tEQ\t\tRUBY_TOKEN(EQ)     \"==\""
+  prepared: "%token tEQ\t\t\"==\""
+- line: 1253
+  original: "%token tEQQ\t\tRUBY_TOKEN(EQQ)    \"===\""
+  prepared: "%token tEQQ\t\t\"===\""
+- line: 1254
+  original: "%token tNEQ\t\tRUBY_TOKEN(NEQ)    \"!=\""
+  prepared: "%token tNEQ\t\t\"!=\""
+- line: 1255
+  original: "%token tGEQ\t\tRUBY_TOKEN(GEQ)    \">=\""
+  prepared: "%token tGEQ\t\t\">=\""
+- line: 1256
+  original: "%token tLEQ\t\tRUBY_TOKEN(LEQ)    \"<=\""
+  prepared: "%token tLEQ\t\t\"<=\""
+- line: 1257
+  original: "%token tANDOP\t\tRUBY_TOKEN(ANDOP)  \"&&\""
+  prepared: "%token tANDOP\t\t\"&&\""
+- line: 1258
+  original: "%token tOROP\t\tRUBY_TOKEN(OROP)   \"||\""
+  prepared: "%token tOROP\t\t\"||\""
+- line: 1259
+  original: "%token tMATCH\t\tRUBY_TOKEN(MATCH)  \"=~\""
+  prepared: "%token tMATCH\t\t\"=~\""
+- line: 1260
+  original: "%token tNMATCH\t\tRUBY_TOKEN(NMATCH) \"!~\""
+  prepared: "%token tNMATCH\t\t\"!~\""
+- line: 1261
+  original: "%token tDOT2\t\tRUBY_TOKEN(DOT2)   \"..\""
+  prepared: "%token tDOT2\t\t\"..\""
+- line: 1262
+  original: "%token tDOT3\t\tRUBY_TOKEN(DOT3)   \"...\""
+  prepared: "%token tDOT3\t\t\"...\""
+- line: 1263
+  original: "%token tBDOT2\t\tRUBY_TOKEN(BDOT2)   \"(..\""
+  prepared: "%token tBDOT2\t\t\"(..\""
+- line: 1264
+  original: "%token tBDOT3\t\tRUBY_TOKEN(BDOT3)   \"(...\""
+  prepared: "%token tBDOT3\t\t\"(...\""
+- line: 1265
+  original: "%token tAREF\t\tRUBY_TOKEN(AREF)   \"[]\""
+  prepared: "%token tAREF\t\t\"[]\""
+- line: 1266
+  original: "%token tASET\t\tRUBY_TOKEN(ASET)   \"[]=\""
+  prepared: "%token tASET\t\t\"[]=\""
+- line: 1267
+  original: "%token tLSHFT\t\tRUBY_TOKEN(LSHFT)  \"<<\""
+  prepared: "%token tLSHFT\t\t\"<<\""
+- line: 1268
+  original: "%token tRSHFT\t\tRUBY_TOKEN(RSHFT)  \">>\""
+  prepared: "%token tRSHFT\t\t\">>\""
+- line: 1269
+  original: "%token <id> tANDDOT\tRUBY_TOKEN(ANDDOT) \"&.\""
+  prepared: "%token <id> tANDDOT\t\"&.\""
+- line: 1270
+  original: "%token <id> tCOLON2\tRUBY_TOKEN(COLON2) \"::\""
+  prepared: "%token <id> tCOLON2\t\"::\""

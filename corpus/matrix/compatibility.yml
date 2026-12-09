@@ -1,0 +1,160 @@
+comment-chain:
+  source: |
+    foo
+      # comment
+      .bar
+  since: "2.7"
+  until:
+comment-chain-safe-navigation:
+  source: |
+    foo
+      # comment
+      &.bar
+  since: "2.7"
+  until:
+heredoc-backticks:
+  source: |
+    value = <<~`COMMAND`
+      echo foo
+    COMMAND
+  since: "2.5"
+  until:
+word-whitespace:
+  source: 'a = %w[ a ]; b = %W[a#{1}b c]; c = %i[ ]; d = %w[]'
+  since: "2.5"
+  until:
+operator-assignments:
+  source: "x += 1; x ||= 2; x **= 3; def []=(i, v); end; x === 1"
+  since: "2.5"
+  until:
+ambiguous-parentheses:
+  source: "(object['s'], object['n'] / 1000)"
+  since:
+  until:
+anonymous-rest-parameter:
+  source: "def f(*, **); end"
+  since: "2.5"
+  until:
+one-line-in:
+  source: "x in Integer"
+  since: "2.7"
+  until:
+numbered-assignment:
+  source: "_1 = 1"
+  since: "2.5"
+  until: "3.0"
+numbered-method-parameter:
+  source: "def f(_1); end"
+  since: "2.5"
+  until: "3.0"
+numbered-with-ordinary-parameters:
+  source: "[1].each { |x| _1 }"
+  since: "2.5"
+  until: "2.7"
+circular-parameter:
+  source: "def f(a = a); end"
+  since: "2.5"
+  until: "2.7"
+  valid_again: "3.4"
+invalid-yield:
+  source: "class << self; yield; end"
+  since: "2.5"
+  until: "3.0"
+nested-and-anonymous-rest:
+  source: "def f(*, **); foo { g(*, **) }; end"
+  since: "3.2"
+  until:
+multiple-assignment-rescue:
+  source: "a, b = x rescue y"
+  since: "2.5"
+  until:
+inline-comment-newline:
+  source: |
+    def f(arg)
+      yield(arg) # end of call
+      return arg
+    end
+  since: "2.5"
+  until:
+conditional-return-receiver:
+  source: "def f; (if c; one; else; return; end).to_s; end"
+  since: "2.6"
+  until:
+conditional-next-receiver:
+  source: "def f; g { (if c; one; else; next; end).to_s }; end"
+  since: "2.6"
+  until:
+conditional-return-statement:
+  source: "def f; if c; one; else; return; end; end"
+  since: "2.5"
+  until:
+yield-outside-method:
+  source: "yield"
+  since:
+  until:
+yield-inside-ordinary-class:
+  source: "class C; yield; end"
+  since: "2.5"
+  until: "3.0"
+conditional-return-assignment:
+  source: "def f; x = if c; one; else; return; end; end"
+  since: "2.6"
+  until:
+conditional-return-argument:
+  source: "def f; g(if c; one; else; return; end); end"
+  since: "2.6"
+  until:
+conditional-return-boolean:
+  source: "def f; (if c; one; else; return; end or two); end"
+  since: "2.6"
+  until:
+grouping-at-start-of-method-body:
+  source: |
+    def f(arg)
+      (arg || fallback).to_s
+    end
+  since: "2.5"
+  until:
+grouping-after-comment:
+  source: |
+    def f(arg) # comment
+      (arg || fallback).to_s
+    end
+  since: "2.5"
+  until:
+grouping-after-label:
+  source: "def f(x: (a = true; nil)); x; end"
+  since: "2.5"
+  until:
+anonymous-rest-forwarding-redeclared:
+  source: "def f(*); foo { |*| g(*) }; end"
+  since: "3.2"
+  until: "3.3"
+anonymous-keyword-forwarding-redeclared:
+  source: "def f(**); foo { |**| g(**) }; end"
+  since: "3.2"
+  until: "3.3"
+anonymous-rest-forwarding-without-method-parameter:
+  source: "def f; foo { |*| g(*) }; end"
+  since:
+  until:
+anonymous-keyword-forwarding-without-method-parameter:
+  source: "def f; foo { |**| g(**) }; end"
+  since:
+  until:
+anonymous-block-forwarding-redeclared:
+  source: "def f(&); foo { |&| g(&) }; end"
+  since: "3.1"
+  until: "3.3"
+anonymous-block-forwarding-without-method-parameter:
+  source: "def f; foo { |&| g(&) }; end"
+  since:
+  until:
+numbered-parameter-first-used-in-outer-block:
+  source: "f { _1; g { _1 } }"
+  since: "2.5"
+  until: "2.7"
+numbered-parameter-first-used-in-inner-block:
+  source: "f { g { _1 }; _1 }"
+  since: "2.5"
+  until: "2.7"

@@ -1,0 +1,45 @@
+# frozen_string_literal: true
+
+module Syntrix
+  class VersionProfile
+    SINCE = Ractor.make_shareable({
+      parser_uses_nested_command_stack: [2, 6],
+      grammar_has_backslash_token: [2, 6],
+      lexer_skips_comment_before_leading_dot: [2, 7],
+      lexer_has_beginless_ranges: [2, 7],
+      lexer_recognizes_numbered_parameters: [2, 7],
+      lexer_rejects_numbered_names: [3, 0],
+      lexer_rejects_circular_argument_references: [2, 7],
+      compile_allows_conditional_exit_values: [2, 6],
+      lexer_normalizes_regexp_control_escapes: [3, 1],
+      argdef_dots_are_tbdot3: [3, 1],
+      lexer_quoted_labels_use_labeled_state: [3, 2],
+      lexer_class_uses_primary_keywords: [3, 2],
+      lexer_preserves_newline_span: [3, 2],
+      lexer_leaves_fraction_to_dot: [2, 7],
+      lexer_numeric_ends_in_end_only: [2, 6],
+      lexer_uses_single_quotes_in_numeric_errors: [3, 4],
+      lexer_rewinds_incomplete_exponent: [3, 3],
+      forwarding_reports_block_conflicts: [3, 3],
+      forward_all_excludes_block_forwarding: [3, 4],
+      forward_all_registers_keyword_rest: [3, 4],
+      defined_does_not_evaluate_receiver: [4, 0],
+      pattern_checks_captures_in_alternative_operand: [4, 1]
+    })
+    BEFORE = Ractor.make_shareable({ lexer_rejects_circular_argument_references: [3, 4] })
+
+    attr_reader :version
+
+    def initialize(version)
+      @version = version
+      @series = version.split(".").first(2).map(&:to_i).freeze
+    end
+
+    def on?(flag)
+      return false if (@series <=> SINCE.fetch(flag)).negative?
+
+      limit = BEFORE[flag]
+      !limit || (@series <=> limit).negative?
+    end
+  end
+end

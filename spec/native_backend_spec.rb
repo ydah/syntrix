@@ -1,0 +1,104 @@
+# frozen_string_literal: true
+
+require "syntrix"
+
+RSpec.describe Syntrix::NativeBackend do
+  def check(source)
+    described_class.check(source, "3.2.11")
+  end
+
+  it "restores class scope after a method body" do
+    expect(check("class A; def f; end; X = 1; end")).to be_valid
+  end
+
+  it "declares numbered parameters through the index which was read" do
+    trace = []
+    result = described_class.parse("[0].each { _2 -1 }", "3.2.11", trace: trace)
+
+    expect(result.verdict).to eq(:valid)
+    expect(trace.grep(/\Alocal\t/)).to eq(["local\t_1", "local\t_2"])
+  end
+
+  {
+    "_1 = 1" => "_1 is reserved for numbered parameter",
+    "def f(_1); end" => "_1 is reserved for numbered parameter",
+    "[0].each { |x| _1 }" => "ordinary parameter is defined",
+    "def f(a = a); end" => "circular argument reference - a",
+    "def f(a, a); end" => "duplicated argument name",
+    "def f(A); end" => "formal argument cannot be a constant"
+  }.each do |source, message|
+    it "reports #{message} for #{source}" do
+      result = check(source)
+      expect(result.diagnostics.map(&:message)).to eq([message])
+    end
+  end
+
+  it "allows underscore-prefixed duplicate parameters and shadowing in nested blocks" do
+    expect(check("def f(_a, _a); [1].each { |_a| _a }; end")).to be_valid
+  end
+
+  it "registers the capture names from the regexp on the left of =~" do
+    trace = []
+    result = described_class.parse("/(?<cap>.*)/ =~ 'x'; cap / 2", "3.2.11", trace: trace)
+    expect(result.verdict).to eq(:valid)
+    expect(trace).to include("local\tcap")
+  end
+
+  it "rejects an invalid static regexp and accepts dynamic patterns" do
+    expect(check("/(/ ").diagnostics.first.message).to include("end pattern with unmatched parenthesis")
+    expect(check(%q[/#{pattern}(/])).to be_valid
+  end
+
+  it "returns the same shareable result from a Ractor" do
+    source = "f { _1 + 1 }"
+    expected = Syntrix.check(source, ruby: "3.2")
+    actor = Ractor.new(source) { |text| Syntrix.check(text, ruby: "3.2") }
+    actual = actor.respond_to?(:value) ? actor.value : actor.take
+    expect(actual).to eq(expected)
+    expect(Ractor.shareable?(actual)).to be(true)
+  end
+
+  it "reports incompatible encodings in a continued heredoc" do
+    euc = "あ".encode(Encoding::EUC_JP).b
+    source = "# coding: euc-jp\ns = <<-EOF\n".b + euc + " \\\n\\u3042\nEOF\n"
+
+    expect(check(source).diagnostics.map(&:message)).to eq(["string literal encodings differ (EUC-JP / UTF-8)"])
+  end
+
+  it "rejects an unrecognized backslash in the Ruby 2.5 grammar" do
+    result = described_class.check("item = \\x", "2.5.9")
+    expect(result.verdict).to eq(:invalid)
+    expect(result.diagnostics.map(&:code)).to eq(["SX-E001"])
+  end
+
+  it "checks a conditional operand under Ruby 2.5 rules" do
+    source = "def f; (if condition; 1; else; return; end) + 2; end"
+    expect(described_class.check(source, "2.5.9").diagnostics.map(&:message)).to eq(["void value expression"])
+    expect(described_class.check(source, "2.6.10")).to be_valid
+  end
+
+  it "keeps a statement list's end at the start of a following comment" do
+    trace = []
+    source = "if check\n  work # inline\n# standalone\nend\n"
+
+    described_class.parse(source, "3.2.11", trace: trace)
+    expect(trace).to include("reduce\tcompstmt\t2.2-3.0\tparse.y:1683")
+  end
+
+  it "recognizes a stray closing brace without popping the command stack" do
+    trace = []
+    result = described_class.parse("1 }", "3.2.11", trace: trace)
+
+    expect(result.token.symbol).to eq("tSTRING_DEND")
+    expect(trace).not_to include("cond\tpop\t0\tparse.y:10337")
+  end
+
+  it "lexes a spaced namespace prefix in argument position" do
+    trace = []
+
+    result = described_class.parse("f :: C", "3.2.11", trace: trace)
+
+    expect(result.verdict).to eq(:valid)
+    expect(trace).to include("state\tCMDARG\tBEG\tparse.y:10347")
+  end
+end
