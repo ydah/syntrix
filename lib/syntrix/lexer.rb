@@ -393,81 +393,92 @@ module Syntrix
     end
 
     def delimiter(byte, start, space)
-      symbol = case byte
-      when 40
-        result = if expression_begin?
-          "tLPAREN"
-        elsif space && (state?(EXPR_ARG_ANY) || (@state & (EXPR_END | EXPR_LABEL)) == (EXPR_END | EXPR_LABEL))
-          "tLPAREN_ARG"
-        else
-          "'('"
-        end
-        @paren_nest += 1
-        change_stack(:cond, :push, 10439, 0)
-        change_stack(:cmdarg, :push, 10440, 0)
-        state!(EXPR_BEG | EXPR_LABEL, 10441)
-        result
-      when 91
-        @paren_nest += 1
-        if after_operator?
-          if take_if(93)
-            @paren_nest -= 1
-            state!(EXPR_ARG, 10449)
-            return emit(take_if(61) ? "tASET" : "tAREF", start)
-          end
-          state!(EXPR_ARG | EXPR_LABEL, 10457)
-          return emit("'['", start)
-        end
-        result = expression_begin? || (state?(EXPR_ARG_ANY) && (space || state?(EXPR_LABELED)))
-        state!(EXPR_BEG | EXPR_LABEL, 10466)
-        change_stack(:cond, :push, 10467, 0)
-        change_stack(:cmdarg, :push, 10468, 0)
-        result ? "tLBRACK" : "'['"
-      when 123
-        @brace_nest += 1
-        open_interpolation_brace
-        result = if lambda_beginning?
-          "tLAMBEG"
-        elsif state?(EXPR_LABELED)
-          "tLBRACE"
-        elsif state?(EXPR_ARG_ANY | EXPR_END | EXPR_ENDFN)
-          "'{'"
-        elsif state?(EXPR_ENDARG)
-          "tLBRACE_ARG"
-        else
-          "tLBRACE"
-        end
-        if result == "tLBRACE"
-          state!(EXPR_BEG | EXPR_LABEL, 10488)
-        else
-          @command_start = true
-          state!(EXPR_BEG, 10485)
-        end
-        @paren_nest += 1
-        change_stack(:cond, :push, 10491, 0)
-        change_stack(:cmdarg, :push, 10492, 0)
-        result
-      when 41, 93, 125
-        operation = @profile.on?(:parser_uses_nested_command_stack) ? :pop : :lexpop
-        unmatched_brace = false
-        if byte == 125
-          if (token = close_interpolation_brace(start))
-            return token
-          end
-          unmatched_brace = @brace_nest.zero?
-          @brace_nest -= 1
-          return emit("tSTRING_DEND", start) if unmatched_brace && operation == :pop
-        end
-        line = CLOSING_DELIMITER_LINES.fetch(byte)
-        change_stack(:cond, operation, line)
-        change_stack(:cmdarg, operation, line + 1)
-        state!(byte == 41 ? EXPR_ENDFN : EXPR_END, line + 2)
-        return emit("tSTRING_DEND", start) if unmatched_brace
-
-        @paren_nest -= 1
-        "'#{byte.chr}'"
+      case byte
+      when 40 then emit(open_paren(space), start)
+      when 91 then open_bracket(start, space)
+      when 123 then emit(open_brace, start)
+      else close_delimiter(byte, start)
       end
-      emit(symbol, start)
+    end
+
+    def open_paren(space)
+      result = if expression_begin?
+        "tLPAREN"
+      elsif space && (state?(EXPR_ARG_ANY) || (@state & (EXPR_END | EXPR_LABEL)) == (EXPR_END | EXPR_LABEL))
+        "tLPAREN_ARG"
+      else
+        "'('"
+      end
+      @paren_nest += 1
+      change_stack(:cond, :push, 10439, 0)
+      change_stack(:cmdarg, :push, 10440, 0)
+      state!(EXPR_BEG | EXPR_LABEL, 10441)
+      result
+    end
+
+    def open_bracket(start, space)
+      @paren_nest += 1
+      if after_operator?
+        if take_if(93)
+          @paren_nest -= 1
+          state!(EXPR_ARG, 10449)
+          return emit(take_if(61) ? "tASET" : "tAREF", start)
+        end
+        state!(EXPR_ARG | EXPR_LABEL, 10457)
+        return emit("'['", start)
+      end
+      result = expression_begin? || (state?(EXPR_ARG_ANY) && (space || state?(EXPR_LABELED)))
+      state!(EXPR_BEG | EXPR_LABEL, 10466)
+      change_stack(:cond, :push, 10467, 0)
+      change_stack(:cmdarg, :push, 10468, 0)
+      emit(result ? "tLBRACK" : "'['", start)
+    end
+
+    def open_brace
+      @brace_nest += 1
+      open_interpolation_brace
+      result = if lambda_beginning?
+        "tLAMBEG"
+      elsif state?(EXPR_LABELED)
+        "tLBRACE"
+      elsif state?(EXPR_ARG_ANY | EXPR_END | EXPR_ENDFN)
+        "'{'"
+      elsif state?(EXPR_ENDARG)
+        "tLBRACE_ARG"
+      else
+        "tLBRACE"
+      end
+      if result == "tLBRACE"
+        state!(EXPR_BEG | EXPR_LABEL, 10488)
+      else
+        @command_start = true
+        state!(EXPR_BEG, 10485)
+      end
+      @paren_nest += 1
+      change_stack(:cond, :push, 10491, 0)
+      change_stack(:cmdarg, :push, 10492, 0)
+      result
+    end
+
+    def close_delimiter(byte, start)
+      operation = @profile.on?(:parser_uses_nested_command_stack) ? :pop : :lexpop
+      unmatched_brace = false
+      if byte == 125
+        if (token = close_interpolation_brace(start))
+          return token
+        end
+        unmatched_brace = @brace_nest.zero?
+        @brace_nest -= 1
+        return emit("tSTRING_DEND", start) if unmatched_brace && operation == :pop
+      end
+      line = CLOSING_DELIMITER_LINES.fetch(byte)
+      change_stack(:cond, operation, line)
+      change_stack(:cmdarg, operation, line + 1)
+      state!(byte == 41 ? EXPR_ENDFN : EXPR_END, line + 2)
+      return emit("tSTRING_DEND", start) if unmatched_brace
+
+      @paren_nest -= 1
+      emit("'#{byte.chr}'", start)
     end
 
     def punctuation(byte, start, space)
