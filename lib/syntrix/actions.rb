@@ -1087,8 +1087,7 @@ module Syntrix
       return true if %i[class module].include?(kind)
       return false unless kind == :singleton_class
 
-      major, minor = profile.version.split(".", 3).map(&:to_i)
-      return false if ([major, minor] <=> [3, 4]).negative?
+      return false unless profile.on?(:parser_rejects_return_in_singleton_class)
 
       @context[0...-1].reverse_each.find { |context| context.kind != :block }.kind != :method
     end
