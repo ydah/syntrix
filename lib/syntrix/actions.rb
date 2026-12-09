@@ -63,6 +63,9 @@ module Syntrix
       reduce_jump_with_arguments: [/\A(?:primary|command): (?:k_(?:return(?:_arg)?|yield|break_arg|next_arg)|keyword_(?:yield|break|next)) (?:'\(' )?(?:call|command)_args\b/],
       reduce_call: [/\A(?:method_call|command|block_call|block_command): .* (?:paren_args|opt_paren_args|command_args)\z/],
       assignment_target: [/\A(?:lhs|var_lhs|mlhs_node): (?:user_variable|keyword_variable|backref)\z/],
+      reduce_attribute_target: [/\Amlhs_node: primary_value call_op t(?:IDENTIFIER|CONSTANT)\z/],
+      reduce_scoped_constant_target: [/\A(?:lhs|mlhs_node): (?:primary_value tCOLON2|tCOLON3) tCONSTANT\z/],
+      reduce_number_variable_alias: ["stmt: keyword_alias tGVAR tNTH_REF"],
       identifier: [IDENTIFIER_RULE, /\Abackref: t(?:NTH|BACK)_REF\z/, /\Akeyword_variable:/],
       reduce_variable_reference: ["var_ref: user_variable"],
       reduce_one_line_pattern: [/\Aexpr: arg (?:keyword_in|tASSOC) @ @ /],
@@ -411,6 +414,9 @@ module Syntrix
     end
 
     def reduce_label_association(rule)
+      if rule.values.size == 1 && rule.values.first.end_with?("?", "!")
+        raise SemanticError.new("identifier #{rule.values.first} is not valid to get", rule.location)
+      end
       Node.new(:association, rule.values.first, rule.values.grep(Node), rule.location)
     end
 
@@ -1312,6 +1318,23 @@ module Syntrix
       Node.new(kind, rule.values.first, [], rule.location)
     end
 
+    def reduce_attribute_target(rule)
+      if rule.locations[1].slice == "&." && profile.on?(:parser_rejects_safe_navigation_in_multiple_assignment)
+        raise SemanticError.new("&. inside multiple assignment destination", rule.locations[1])
+      end
+      default_value(rule)
+    end
+
+    def reduce_scoped_constant_target(rule)
+      raise SemanticError.new("dynamic constant assignment", rule.location) if in_method?
+
+      default_value(rule)
+    end
+
+    def reduce_number_variable_alias(rule)
+      raise SemanticError.new("can't make alias for the number variables", rule.locations.last)
+    end
+
     def assignment_target(rule)
       target = rule.values.first
       return target unless target.is_a?(Node)
@@ -1325,7 +1348,8 @@ module Syntrix
       when "tCONSTANT"
         raise SemanticError.new("dynamic constant assignment", target.location) if in_method?
       when /\Akeyword_/
-        raise SemanticError.new("Can't assign to #{name}", target.location)
+        message = name == "self" ? "Can't change the value of self" : "Can't assign to #{name}"
+        raise SemanticError.new(message, target.location)
       end
       target
     end

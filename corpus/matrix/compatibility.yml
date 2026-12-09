@@ -290,3 +290,35 @@ singleton-method-on-expression:
   source: "def ({}).f; end; def (1..2).f; end; def (x = 1).f; end"
   since: "2.5"
   until:
+omitted-hash-value-predicate:
+  source: "p(a?:)"
+  since:
+  until:
+safe-navigation-multiple-assignment:
+  source: "a&.b, c = 1"
+  since: "2.5"
+  until: "2.7"
+safe-navigation-assignment:
+  source: "a&.b = 1; a&.b += 1"
+  since: "2.5"
+  until:
+number-variable-alias:
+  source: "alias $a $1"
+  since:
+  until:
+back-reference-alias:
+  source: "alias $a $&"
+  since: "2.5"
+  until:
+scoped-constant-assignment-in-method:
+  source: "def f; Foo::Bar = 1; end"
+  since:
+  until:
+top-constant-multiple-assignment-in-method:
+  source: "def f; ::Foo, b = 1; end"
+  since:
+  until:
+scoped-constant-operator-assignment-in-method:
+  source: "def f; Foo::Bar += 1; ::Baz ||= 2; end"
+  since: "2.5"
+  until:
