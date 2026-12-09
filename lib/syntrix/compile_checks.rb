@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "node"
+
 module Syntrix
   module CompileChecks
     Violation = Data.define(:message, :location)

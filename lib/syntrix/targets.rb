@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-module Syntrix
-  class UnsupportedVersion < ArgumentError; end
+require_relative "errors"
 
+module Syntrix
   module Targets
     GRAMMARS = Ractor.make_shareable({
       "2.5" => "2.5.9", "2.6" => "2.6.10", "2.7" => "2.7.8",

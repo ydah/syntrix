@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "errors"
+require_relative "lexeme"
 require_relative "source"
 require_relative "profile"
 require_relative "scope"

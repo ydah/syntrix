@@ -1,6 +1,16 @@
 # frozen_string_literal: true
 
+require_relative "actions"
 require_relative "compile_checks"
+require_relative "diagnostic"
+require_relative "lexer"
+require_relative "native_features"
+require_relative "parser"
+require_relative "profile"
+require_relative "result"
+require_relative "rules"
+require_relative "table"
+require_relative "targets"
 
 module Syntrix
   module NativeBackend

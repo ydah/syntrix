@@ -1,5 +1,10 @@
 # frozen_string_literal: true
 
+require_relative "errors"
+require_relative "keywords"
+require_relative "lexer"
+require_relative "node"
+
 module Syntrix
   class Actions
     Pattern = Struct.new(:names, :alternative)

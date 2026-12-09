@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-require_relative "../legacy_lexer"
+require_relative "../source"
+require_relative "legacy"
 
 module Syntrix
   class Lexer

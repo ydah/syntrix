@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "rules"
+
 module Syntrix
   class NativeFeatures
     REDUCTIONS = Ractor.make_shareable({

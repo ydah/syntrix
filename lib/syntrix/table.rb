@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "errors"
+
 module Syntrix
   class Table
     DIRECTORY = File.expand_path("../../data/tables", __dir__).freeze

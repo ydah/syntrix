@@ -54,6 +54,4 @@ module Syntrix
       Location.new(self, first, last, end_on_previous_line)
     end
   end
-
-  Lexeme = Data.define(:symbol, :value, :location)
 end
