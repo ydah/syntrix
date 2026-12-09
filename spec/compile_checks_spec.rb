@@ -30,7 +30,7 @@ RSpec.describe Syntrix::CompileChecks do
   end
 
   def node(kind, *children, value: nil, location: nil)
-    Syntrix::Actions::Node.new(kind, value, children, location)
+    Syntrix::Node.new(kind, value, children, location)
   end
 
   def check(root, version = "3.2.11")

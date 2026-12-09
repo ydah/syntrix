@@ -2,7 +2,6 @@
 
 module Syntrix
   class Actions
-    Node = Data.define(:kind, :value, :children, :location)
     Pattern = Struct.new(:names, :alternative)
     Context = Struct.new(:kind, :current_argument, :numbered_count, :numbered_location, :nested_numbered_location, :saved_cmdarg)
     IDENTIFIER_RULE = /\A(?:user_variable|nonlocal_var): t(?:IDENTIFIER|FID|GVAR|IVAR|CVAR|CONSTANT)\z/

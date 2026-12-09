@@ -12,7 +12,7 @@ module Syntrix
     }.freeze
 
     def self.check(root, profile)
-      return unless root.is_a?(Actions::Node)
+      return unless root.is_a?(Node)
 
       major, minor = profile.version.split(".", 3).map(&:to_i)
       class_yield = major < 3
@@ -26,7 +26,7 @@ module Syntrix
         if node.kind == :defined
           argument = node.children.first
           if !profile.on?(:defined_does_not_evaluate_receiver) && argument&.kind == :receiver_call &&
-             argument.value.is_a?(Actions::Node)
+             argument.value.is_a?(Node)
             pending << [argument.value, context]
           end
           next
