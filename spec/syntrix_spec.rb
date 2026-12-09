@@ -17,6 +17,14 @@ RSpec.describe Syntrix do
     expect(diagnostic.expected_names).to include('"local variable or method"')
   end
 
+  it "rejects invalid multibyte characters in instance, class, and global variable names" do
+    ["@\xff1", "@@\xff1", "$\xc3"].each do |source|
+      result = described_class.check(source.b, ruby: "3.3")
+      expect(result.verdict).to eq(:invalid)
+      expect(result.diagnostics.first.message).to eq("invalid multibyte char (UTF-8)")
+    end
+  end
+
   it "accepts explicit patches only for bundled legacy tables" do
     expect(described_class.check("1", ruby: "2.5.9")).to be_valid
     expect { described_class.check("1", ruby: "2.5.0") }.to raise_error(Syntrix::UnsupportedVersion)

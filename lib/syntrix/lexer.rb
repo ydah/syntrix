@@ -683,7 +683,13 @@ module Syntrix
       end
       @offset = match.end(0)
       state!(state?(EXPR_FNAME) ? EXPR_ENDFN : EXPR_END, 9656)
-      emit(symbol, start, @bytes.byteslice(start...@offset).force_encoding(@source.encoding))
+      emit(symbol, start, variable_name(start))
+    end
+
+    def variable_name(start)
+      name = @bytes.byteslice(start...@offset).force_encoding(@source.encoding)
+      syntax("invalid multibyte char (#{@source.encoding.name})", start, @offset) unless name.valid_encoding?
+      name
     end
 
     def parse_gvar(start)
@@ -719,7 +725,7 @@ module Syntrix
         end
         syntax("`$' without identifiers is not allowed as a global variable name", start, @offset)
       end
-      emit(symbol, start, @bytes.byteslice(start...@offset).force_encoding(@source.encoding))
+      emit(symbol, start, variable_name(start))
     end
   end
 end
