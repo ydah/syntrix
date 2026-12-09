@@ -24,7 +24,11 @@ module Syntrix
       forward_all_excludes_block_forwarding: [3, 4],
       forward_all_registers_keyword_rest: [3, 4],
       defined_does_not_evaluate_receiver: [4, 0],
-      pattern_checks_captures_in_alternative_operand: [4, 1]
+      pattern_checks_captures_in_alternative_operand: [4, 1],
+      compile_rejects_yield_in_toplevel_blocks: [2, 7],
+      compile_rejects_yield_in_class_body: [3, 0],
+      compile_explains_invalid_retry: [3, 3],
+      compile_limits_keyword_count: [3, 4]
     })
     BEFORE = Ractor.make_shareable({ lexer_rejects_circular_argument_references: [3, 4] })
 

@@ -16,13 +16,7 @@ module Syntrix
     def self.check(root, profile)
       return unless root.is_a?(Node)
 
-      major, minor = profile.version.split(".", 3).map(&:to_i)
-      class_yield = major < 3
-      child_yield = major == 2 && minor < 7
-      retry_context_diagnostics = ([major, minor] <=> [3, 3]) >= 0
-      keyword_limit = ([major, minor] <=> [3, 4]) >= 0
       pending = [[root, Context.new(false, :before_rescue, false, false)]]
-
       until pending.empty?
         node, context = pending.pop
         if node.kind == :defined
@@ -34,54 +28,66 @@ module Syntrix
           next
         end
 
-        message = case node.kind
-        when :break, :next, :redo
-          "Invalid #{node.kind}" unless context.loop_exit
-        when :retry
-          unless context.retry == :rescue
-            retry_context_diagnostics ? RETRY_DIAGNOSTICS.fetch(context.retry, "Invalid retry") : "Invalid retry"
-          end
-        when :yield
-          "Invalid yield" unless context.yield
-        when :pattern_binding, :pattern_keyword_rest
-          "illegal variable in alternative pattern (#{node.value})" if context.alternative_pattern && !node.value.start_with?("_")
-        when :keyword_parameters
-          if keyword_limit && node.value > KEYWORD_LIMIT
-            "too many keyword parameters (#{node.value}, maximum is #{KEYWORD_LIMIT})"
-          end
-        when :keyword_arguments
-          if keyword_limit && node.value && node.value > KEYWORD_LIMIT
-            count = unique_keyword_count(node.children.first)
-            "too many keyword arguments (#{count}, maximum is #{KEYWORD_LIMIT})" if count > KEYWORD_LIMIT
-          end
-        end
+        message = violation(node, context, profile)
         return Violation.new(message, node.location) if message
 
-        child_context = case node.kind
-        when :method
-          Context.new(false, :before_rescue, true, false)
-        when :class, :module, :singleton_class
-          context.with(retry: :before_rescue, yield: class_yield, alternative_pattern: false)
-        when :block
-          retry_scope = context.retry == :rescue ? :compiled_scope : context.retry
-          context.with(loop_exit: true, retry: retry_scope, yield: context.yield || child_yield, alternative_pattern: false)
-        when :loop
-          context.with(loop_exit: true)
-        when :rescue
-          context.with(retry: :rescue, yield: context.yield || child_yield)
-        when :ensure
-          retry_scope = %i[rescue compiled_scope].include?(context.retry) ? :compiled_scope : :after_ensure
-          context.with(retry: retry_scope)
-        when :rescue_else
-          %i[rescue compiled_scope].include?(context.retry) ? context : context.with(retry: :after_else)
-        when :pattern_alternative
-          context.with(alternative_pattern: true)
-        else
-          context
-        end
-        node.children.reverse_each { |child| pending << [child, child_context] }
+        inner = child_context(node, context, profile)
+        node.children.reverse_each { |child| pending << [child, inner] }
       end
       nil
+    end
+
+    def self.violation(node, context, profile)
+      case node.kind
+      when :break, :next, :redo
+        "Invalid #{node.kind}" unless context.loop_exit
+      when :retry
+        unless context.retry == :rescue
+          profile.on?(:compile_explains_invalid_retry) ? RETRY_DIAGNOSTICS.fetch(context.retry, "Invalid retry") : "Invalid retry"
+        end
+      when :yield
+        "Invalid yield" unless context.yield
+      when :pattern_binding, :pattern_keyword_rest
+        "illegal variable in alternative pattern (#{node.value})" if context.alternative_pattern && !node.value.start_with?("_")
+      when :keyword_parameters
+        if profile.on?(:compile_limits_keyword_count) && node.value > KEYWORD_LIMIT
+          "too many keyword parameters (#{node.value}, maximum is #{KEYWORD_LIMIT})"
+        end
+      when :keyword_arguments
+        if profile.on?(:compile_limits_keyword_count) && node.value && node.value > KEYWORD_LIMIT
+          count = unique_keyword_count(node.children.first)
+          "too many keyword arguments (#{count}, maximum is #{KEYWORD_LIMIT})" if count > KEYWORD_LIMIT
+        end
+      end
+    end
+
+    def self.child_context(node, context, profile)
+      case node.kind
+      when :method
+        Context.new(false, :before_rescue, true, false)
+      when :class, :module, :singleton_class
+        context.with(retry: :before_rescue, yield: !profile.on?(:compile_rejects_yield_in_class_body), alternative_pattern: false)
+      when :block
+        retry_scope = context.retry == :rescue ? :compiled_scope : context.retry
+        context.with(loop_exit: true, retry: retry_scope, yield: block_yield?(context, profile), alternative_pattern: false)
+      when :loop
+        context.with(loop_exit: true)
+      when :rescue
+        context.with(retry: :rescue, yield: block_yield?(context, profile))
+      when :ensure
+        retry_scope = %i[rescue compiled_scope].include?(context.retry) ? :compiled_scope : :after_ensure
+        context.with(retry: retry_scope)
+      when :rescue_else
+        %i[rescue compiled_scope].include?(context.retry) ? context : context.with(retry: :after_else)
+      when :pattern_alternative
+        context.with(alternative_pattern: true)
+      else
+        context
+      end
+    end
+
+    def self.block_yield?(context, profile)
+      context.yield || !profile.on?(:compile_rejects_yield_in_toplevel_blocks)
     end
 
     def self.unique_keyword_count(associations)
@@ -97,6 +103,6 @@ module Syntrix
       end
       keys.size
     end
-    private_class_method :unique_keyword_count
+    private_class_method :violation, :child_context, :block_yield?, :unique_keyword_count
   end
 end
