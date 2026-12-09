@@ -6,7 +6,7 @@ require "syntrix/lexer/literals"
 RSpec.describe "Literal lexing" do
   def lex(source)
     lexer = Syntrix::Lexer.new(source, version: "3.2.11")
-    lexer.state!(Syntrix::Lexer::EXPR_BEG, 1589)
+    lexer.lex_state.state!(Syntrix::LexState::EXPR_BEG, 1589)
     tokens = []
     loop do
       token = lexer.next_token

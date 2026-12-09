@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "forwardable"
 require_relative "errors"
 require_relative "lexeme"
 require_relative "source"
@@ -29,11 +28,6 @@ module Syntrix
     end
 
     attr_reader :source, :scope, :last_token, :profile, :lex_state
-
-    extend Forwardable
-    def_delegators :@lex_state, :state, :state!, :bitstack, :change_stack, :command_start, :command_start=,
-      :paren_nest, :paren_nest=, :lpar_beg, :lpar_beg=, :brace_nest, :brace_nest=, :in_kwarg, :in_kwarg=,
-      :in_argdef, :in_argdef=
 
     def initialize(source, version:, trace: nil)
       @source = Source.new(source)
@@ -72,6 +66,9 @@ module Syntrix
     end
 
     private
+
+    def state!(bits, line) = @lex_state.state!(bits, line)
+    def change_stack(kind, operation, line, value = nil) = @lex_state.change_stack(kind, operation, line, value)
 
     def peek(delta = 0) = @bytes.getbyte(@offset + delta)
 

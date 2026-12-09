@@ -3,7 +3,7 @@
 RSpec.describe "Numeric literals" do
   def lexer(input, version = "3.2.11")
     scanner = Syntrix::Lexer.new(input, version: version)
-    scanner.state!(Syntrix::Lexer::EXPR_BEG, 1589)
+    scanner.lex_state.state!(Syntrix::LexState::EXPR_BEG, 1589)
     scanner
   end
 

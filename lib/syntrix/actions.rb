@@ -2,6 +2,7 @@
 
 require_relative "errors"
 require_relative "keywords"
+require_relative "lex_state"
 require_relative "lexer"
 require_relative "node"
 
@@ -14,7 +15,6 @@ module Syntrix
     ARGUMENT_SYMBOLS = %w[paren_args opt_paren_args command_args call_args].freeze
     KEYWORD_ARGUMENTS = %i[keyword_arguments association associations association_splat].freeze
     NON_SETTER_OPERATORS = %w[== === != <= >=].freeze
-    Lex = Lexer
     REDUCTIONS = Ractor.make_shareable({
       reduce_program: [/\Aprogram: \$@ /],
       reduce_def_keyword: ["k_def: keyword_def"],
@@ -165,6 +165,7 @@ module Syntrix
 
     def initialize(lexer, path: "(source)")
       @lexer = lexer
+      @lex_state = lexer.lex_state
       @path = path
       @context = [Context.new(:top, nil, 0)]
       @patterns = []
@@ -190,20 +191,20 @@ module Syntrix
 
     private
 
-    attr_reader :lexer
+    attr_reader :lexer, :lex_state
 
     def reduce_program(rule)
       if nested_command_stack?
-        lexer.change_stack(:cmdarg, :pop, 13252)
-        lexer.change_stack(:cond, :pop, 13253)
+        lex_state.change_stack(:cmdarg, :pop, 13252)
+        lex_state.change_stack(:cond, :pop, 13253)
       else
-        lexer.change_stack(:cmdarg, :set, 11199, 0)
+        lex_state.change_stack(:cmdarg, :set, 11199, 0)
       end
       rule.values.last
     end
 
     def reduce_def_keyword(rule)
-      lexer.in_argdef = true
+      lex_state.in_argdef = true
       rule.values.first
     end
 
@@ -218,7 +219,7 @@ module Syntrix
     end
 
     def reduce_defs_head(rule)
-      lexer.state!(Lex::EXPR_ENDFN | Lex::EXPR_LABEL, rule.line + 7)
+      lex_state.state!(LexState::EXPR_ENDFN | LexState::EXPR_LABEL, rule.line + 7)
       name = rule.values.last || rule.locations.last.slice
       Node.new(:method_receiver, name, [rule.values[1]].grep(Node), rule.location)
     end
@@ -261,41 +262,41 @@ module Syntrix
 
     def reduce_block_body(rule)
       if !nested_command_stack?
-        lexer.change_stack(:cmdarg, :set, rule.line + 6, rule.values[1])
+        lex_state.change_stack(:cmdarg, :set, rule.line + 6, rule.values[1])
       elsif rule.signature.start_with?("do_body")
-        lexer.change_stack(:cmdarg, :pop, 4367)
+        lex_state.change_stack(:cmdarg, :pop, 4367)
       end
       exit_scope
       node(:block, rule)
     end
 
     def reduce_lambda(rule)
-      lexer.lpar_beg = rule.values[1]
-      lexer.change_stack(:cmdarg, :pop, 4134)
+      lex_state.lpar_beg = rule.values[1]
+      lex_state.change_stack(:cmdarg, :pop, 4134)
       exit_scope
       node(:block, rule)
     end
 
     def reduce_command_args_nested(rule)
       argument_closing = rule.lookahead&.symbol == "tLBRACE_ARG"
-      lexer.change_stack(:cmdarg, :pop, 3115) if argument_closing
-      lexer.change_stack(:cmdarg, :pop, 3116)
-      lexer.change_stack(:cmdarg, :push, 3117, 0) if argument_closing
+      lex_state.change_stack(:cmdarg, :pop, 3115) if argument_closing
+      lex_state.change_stack(:cmdarg, :pop, 3116)
+      lex_state.change_stack(:cmdarg, :push, 3117, 0) if argument_closing
       rule.values.last
     end
 
     def reduce_command_args(rule)
-      lexer.change_stack(:cmdarg, :set, 2544, rule.values.first)
+      lex_state.change_stack(:cmdarg, :set, 2544, rule.values.first)
       rule.values.last
     end
 
     def reduce_begin_nested(rule)
-      lexer.change_stack(:cmdarg, :pop, 3259)
+      lex_state.change_stack(:cmdarg, :pop, 3259)
       rule.values[2]
     end
 
     def reduce_begin(rule)
-      lexer.change_stack(:cmdarg, :set, 2691, rule.values[1])
+      lex_state.change_stack(:cmdarg, :set, 2691, rule.values[1])
       rule.values[2]
     end
 
@@ -304,12 +305,12 @@ module Syntrix
     end
 
     def reduce_operator_method_name(rule)
-      lexer.state!(Lex::EXPR_ENDFN, 2562)
+      lex_state.state!(LexState::EXPR_ENDFN, 2562)
       rule.values.first
     end
 
     def reduce_symbol(rule)
-      lexer.state!(Lex::EXPR_END, rule.line + 2)
+      lex_state.state!(LexState::EXPR_END, rule.line + 2)
       name = rule.values[1]
       check_symbol(name, rule.location)
       name ||= rule.signature.start_with?("ssym:") ? rule.locations[1].slice : ""
@@ -318,22 +319,22 @@ module Syntrix
 
     def reduce_parenthesized_parameters(rule)
       add_forwarding_parameters if rule.signature.include?("args_forward")
-      lexer.state!(Lex::EXPR_BEG, rule.line + 6)
-      lexer.command_start = true
-      lexer.in_argdef = false
+      lex_state.state!(LexState::EXPR_BEG, rule.line + 6)
+      lex_state.command_start = true
+      lex_state.in_argdef = false
       default_value(rule)
     end
 
     def reduce_unparenthesized_parameters(rule)
-      lexer.in_kwarg = !!rule.values.first
-      lexer.in_argdef = false
-      lexer.state!(Lex::EXPR_BEG, 5516)
-      lexer.command_start = true
+      lex_state.in_kwarg = !!rule.values.first
+      lex_state.in_argdef = false
+      lex_state.state!(LexState::EXPR_BEG, 5516)
+      lex_state.command_start = true
       rule.values[1]
     end
 
     def reduce_optional_parameter_list(rule)
-      lexer.in_argdef = false
+      lex_state.in_argdef = false
       @context.last.numbered_count = -1 if rule.signature.start_with?("f_larglist: '('")
       default_value(rule)
     end
@@ -501,13 +502,13 @@ module Syntrix
 
     def reduce_grouped_pattern_with_midrule(rule)
       @pattern_keys.pop
-      lexer.in_kwarg = rule.values[1] if rule.signature.start_with?("p_expr_basic: tLBRACE")
+      lex_state.in_kwarg = rule.values[1] if rule.signature.start_with?("p_expr_basic: tLBRACE")
       default_value(rule)
     end
 
     def reduce_grouped_pattern(rule)
       @pattern_keys.pop
-      lexer.in_kwarg = rule.values[3] if rule.signature.start_with?("p_expr_basic: tLBRACE")
+      lex_state.in_kwarg = rule.values[3] if rule.signature.start_with?("p_expr_basic: tLBRACE")
       default_value(rule)
     end
 
@@ -592,7 +593,7 @@ module Syntrix
         @pattern_keys.last[name] = true
       end
       if rule.values.length == 1
-        unless Lex::IDENTIFIER.match(name.b)&.to_s == name.b && !/\A[A-Z]/.match?(name.b)
+        unless Lexer::IDENTIFIER.match(name.b)&.to_s == name.b && !/\A[A-Z]/.match?(name.b)
           raise SemanticError.new("key must be valid as local variables", rule.locations.first)
         end
         declare_pattern_local(name, rule.locations.first)
@@ -628,7 +629,7 @@ module Syntrix
       @context.last.current_argument = name
       if rule.signature == "f_label: tLABEL"
         @context.last.numbered_count = -1
-        lexer.in_argdef = false
+        lex_state.in_argdef = false
       end
       name
     end
@@ -650,7 +651,7 @@ module Syntrix
 
     def reduce_keyword_parameter(rule)
       @context.last.current_argument = nil
-      lexer.in_argdef = true
+      lex_state.in_argdef = true
       Node.new(:keyword_parameters, 1, rule.values.grep(Node), rule.location)
     end
 
@@ -661,14 +662,14 @@ module Syntrix
 
     def reduce_optional_parameter(rule)
       @context.last.current_argument = nil
-      lexer.in_argdef = true unless rule.signature == "f_arg_item: f_arg_asgn"
+      lex_state.in_argdef = true unless rule.signature == "f_arg_item: f_arg_asgn"
       default_value(rule)
     end
 
     def reduce_block_parameter_definition(rule)
       @context.last.numbered_count = -1
       @context.last.current_argument = nil
-      lexer.in_argdef = false
+      lex_state.in_argdef = false
       default_value(rule)
     end
 
@@ -731,9 +732,9 @@ module Syntrix
     end
 
     def reduce_embedded_expression(rule)
-      lexer.change_stack(:cond, :pop, 5318)
-      lexer.change_stack(:cmdarg, :pop, 5319)
-      lexer.state!(rule.values[3], 5321)
+      lex_state.change_stack(:cond, :pop, 5318)
+      lex_state.change_stack(:cmdarg, :pop, 5319)
+      lex_state.state!(rule.values[3], 5321)
       node(:interpolation, rule)
     end
 
@@ -751,7 +752,7 @@ module Syntrix
     end
 
     def reduce_block_parameters(rule)
-      lexer.command_start = true
+      lex_state.command_start = true
       rule.values.first
     end
 
@@ -830,22 +831,22 @@ module Syntrix
     end
 
     def midrule_program(rule)
-      lexer.state!(Lex::EXPR_BEG, rule.line + 1)
+      lex_state.state!(LexState::EXPR_BEG, rule.line + 1)
       if nested_command_stack?
-        lexer.change_stack(:cmdarg, :push, 13211, 0)
-        lexer.change_stack(:cond, :push, 13212, 0)
+        lex_state.change_stack(:cmdarg, :push, 13211, 0)
+        lex_state.change_stack(:cond, :push, 13212, 0)
       else
-        lexer.change_stack(:cmdarg, :set, 11178, 0)
+        lex_state.change_stack(:cmdarg, :set, 11178, 0)
       end
     end
 
     def midrule_method_name_list(rule)
-      lexer.state!(Lex::EXPR_FNAME | Lex::EXPR_FITEM, rule.line + 1)
+      lex_state.state!(LexState::EXPR_FNAME | LexState::EXPR_FITEM, rule.line + 1)
     end
 
     def midrule_singleton_method_head(rule)
-      lexer.state!(Lex::EXPR_FNAME, 2095)
-      lexer.in_argdef = true
+      lex_state.state!(LexState::EXPR_FNAME, 2095)
+      lex_state.in_argdef = true
     end
 
     def midrule_method_definition(rule)
@@ -854,40 +855,40 @@ module Syntrix
 
     def midrule_singleton_method_definition(rule)
       if rule.position == 3
-        lexer.state!(Lex::EXPR_FNAME, rule.line)
+        lex_state.state!(LexState::EXPR_FNAME, rule.line)
       elsif rule.position == 5
-        lexer.state!(Lex::EXPR_ENDFN | Lex::EXPR_LABEL, rule.line + 4)
+        lex_state.state!(LexState::EXPR_ENDFN | LexState::EXPR_LABEL, rule.line + 4)
         enter_scope(:method)
       end
     end
 
     def midrule_expr_value_do(rule)
-      rule.position.zero? ? lexer.change_stack(:cond, :push, 2125, 1) : lexer.change_stack(:cond, :pop, 2125)
+      rule.position.zero? ? lex_state.change_stack(:cond, :push, 2125, 1) : lex_state.change_stack(:cond, :pop, 2125)
     end
 
     def midrule_loop_condition(rule)
       push = rule.parent.start_with?("primary: k_for") ? rule.position == 3 : rule.position == 1
-      lexer.change_stack(:cond, push ? :push : :pop, rule.line, 1)
+      lex_state.change_stack(:cond, push ? :push : :pop, rule.line, 1)
     end
 
     def midrule_command_args(rule)
       unless nested_command_stack?
-        saved = lexer.bitstack(:cmdarg)
-        lexer.change_stack(:cmdarg, :push, 2539, 1)
+        saved = lex_state.bitstack(:cmdarg)
+        lex_state.change_stack(:cmdarg, :push, 2539, 1)
         return saved
       end
       opened = %w<'(' tLPAREN tLPAREN_ARG '[' tLBRACK>.include?(rule.lookahead&.symbol)
-      lexer.change_stack(:cmdarg, :pop, 3098) if opened
-      lexer.change_stack(:cmdarg, :push, 3099, 1)
-      lexer.change_stack(:cmdarg, :push, 3100, 0) if opened
+      lex_state.change_stack(:cmdarg, :pop, 3098) if opened
+      lex_state.change_stack(:cmdarg, :push, 3099, 1)
+      lex_state.change_stack(:cmdarg, :push, 3100, 0) if opened
     end
 
     def midrule_begin(rule)
       if nested_command_stack?
-        lexer.change_stack(:cmdarg, :push, 3252, 0)
+        lex_state.change_stack(:cmdarg, :push, 3252, 0)
       else
-        saved = lexer.bitstack(:cmdarg)
-        lexer.change_stack(:cmdarg, :set, 2682, 0)
+        saved = lex_state.bitstack(:cmdarg)
+        lex_state.change_stack(:cmdarg, :set, 2682, 0)
         saved
       end
     end
@@ -897,11 +898,11 @@ module Syntrix
     end
 
     def midrule_parenthesized_argument(rule)
-      lexer.state!(Lex::EXPR_ENDARG, rule.line)
+      lex_state.state!(LexState::EXPR_ENDARG, rule.line)
     end
 
     def midrule_singleton_expression(rule)
-      lexer.state!(Lex::EXPR_BEG, rule.line)
+      lex_state.state!(LexState::EXPR_BEG, rule.line)
     end
 
     def midrule_singleton_class(rule)
@@ -924,45 +925,45 @@ module Syntrix
     def midrule_lambda(rule)
       if rule.position == 1
         enter_scope(:block, closed: false)
-        previous = lexer.lpar_beg
-        lexer.lpar_beg = lexer.paren_nest
+        previous = lex_state.lpar_beg
+        lex_state.lpar_beg = lex_state.paren_nest
         previous
       elsif rule.position > 3
-        lexer.change_stack(:cmdarg, :push, 4126, 0)
+        lex_state.change_stack(:cmdarg, :push, 4126, 0)
       end
     end
 
     def midrule_unparenthesized_parameters(rule)
-      was_kwarg = lexer.in_kwarg
-      lexer.in_kwarg = true
-      lexer.in_argdef = true
-      lexer.state!(lexer.state | Lex::EXPR_LABEL, 5508)
+      was_kwarg = lex_state.in_kwarg
+      lex_state.in_kwarg = true
+      lex_state.in_argdef = true
+      lex_state.state!(lex_state.state | LexState::EXPR_LABEL, 5508)
       was_kwarg
     end
 
     def midrule_default_value_start(rule)
-      lexer.in_argdef = false
+      lex_state.in_argdef = false
     end
 
     def midrule_superclass(rule)
-      lexer.state!(Lex::EXPR_BEG, 5465)
-      lexer.command_start = true
+      lex_state.state!(LexState::EXPR_BEG, 5465)
+      lex_state.command_start = true
     end
 
     def midrule_embedded_expression(rule)
       case rule.position
       when 1
-        lexer.change_stack(:cmdarg, :push, 5296, 0)
-        lexer.change_stack(:cond, :push, 5297, 0)
+        lex_state.change_stack(:cmdarg, :push, 5296, 0)
+        lex_state.change_stack(:cond, :push, 5297, 0)
       when 3
-        state = lexer.state
-        lexer.state!(Lex::EXPR_BEG, 5306)
+        state = lex_state.state
+        lex_state.state!(LexState::EXPR_BEG, 5306)
         state
       end
     end
 
     def midrule_embedded_variable(rule)
-      lexer.state!(Lex::EXPR_BEG, 5283)
+      lex_state.state!(LexState::EXPR_BEG, 5283)
     end
 
     def midrule_one_line_pattern(rule)
@@ -985,14 +986,14 @@ module Syntrix
 
     def midrule_grouped_pattern(rule)
       @pattern_keys << {}
-      previous = lexer.in_kwarg
-      lexer.in_kwarg = false if rule.parent.start_with?("p_expr_basic: tLBRACE")
+      previous = lex_state.in_kwarg
+      lex_state.in_kwarg = false if rule.parent.start_with?("p_expr_basic: tLBRACE")
       previous
     end
 
     def midrule_hash_pattern(rule)
-      previous = lexer.in_kwarg
-      lexer.in_kwarg = false
+      previous = lex_state.in_kwarg
+      lex_state.in_kwarg = false
       previous
     end
 
@@ -1006,11 +1007,11 @@ module Syntrix
       context = Context.new(kind, nil, 0)
       if closed
         if nested_command_stack?
-          @lexer.change_stack(:cmdarg, :push, 13211, 0)
-          @lexer.change_stack(:cond, :push, 13212, 0)
+          @lex_state.change_stack(:cmdarg, :push, 13211, 0)
+          @lex_state.change_stack(:cond, :push, 13212, 0)
         else
-          context.saved_cmdarg = @lexer.bitstack(:cmdarg)
-          @lexer.change_stack(:cmdarg, :set, 11178, 0)
+          context.saved_cmdarg = @lex_state.bitstack(:cmdarg)
+          @lex_state.change_stack(:cmdarg, :set, 11178, 0)
         end
       end
       @lexer.scope.push(closed: closed)
@@ -1023,10 +1024,10 @@ module Syntrix
       if context.kind == :block
         @context.last.nested_numbered_location ||= context.numbered_location
       elsif nested_command_stack?
-        @lexer.change_stack(:cmdarg, :pop, 13252)
-        @lexer.change_stack(:cond, :pop, 13253)
+        @lex_state.change_stack(:cmdarg, :pop, 13252)
+        @lex_state.change_stack(:cond, :pop, 13253)
       else
-        @lexer.change_stack(:cmdarg, :set, 11199, context.saved_cmdarg)
+        @lex_state.change_stack(:cmdarg, :set, 11199, context.saved_cmdarg)
       end
     end
 
@@ -1051,8 +1052,8 @@ module Syntrix
     def block_stack(rule)
       is_do = rule.parent.start_with?("do_body")
       if !nested_command_stack? && rule.position == 1
-        previous = @lexer.bitstack(:cmdarg)
-        @lexer.change_stack(:cmdarg, :set, rule.line, 0)
+        previous = @lex_state.bitstack(:cmdarg)
+        @lex_state.change_stack(:cmdarg, :set, rule.line, 0)
         return is_do ? previous : previous >> 1
       end
       return unless is_do && nested_command_stack?
@@ -1064,7 +1065,7 @@ module Syntrix
       else
         2
       end
-      @lexer.change_stack(:cmdarg, :push, rule.line + 1, 0) if rule.position == position
+      @lex_state.change_stack(:cmdarg, :push, rule.line + 1, 0) if rule.position == position
     end
 
     def in_method?
@@ -1124,11 +1125,10 @@ module Syntrix
     end
 
     def open_pattern(line, keys: true)
-      lexer = @lexer
-      lexer.state!(Lex::EXPR_BEG | Lex::EXPR_LABEL, line)
-      lexer.command_start = false
-      previous = lexer.in_kwarg
-      lexer.in_kwarg = true
+      lex_state.state!(LexState::EXPR_BEG | LexState::EXPR_LABEL, line)
+      lex_state.command_start = false
+      previous = lex_state.in_kwarg
+      lex_state.in_kwarg = true
       @patterns << Pattern.new({}, false)
       @pattern_keys << {} if keys
       previous
@@ -1137,7 +1137,7 @@ module Syntrix
     def close_pattern(previous)
       @pattern_keys.pop
       @patterns.pop
-      @lexer.in_kwarg = previous
+      @lex_state.in_kwarg = previous
     end
 
     def declare_pattern_local(name, location)

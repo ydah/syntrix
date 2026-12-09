@@ -3,7 +3,7 @@
 RSpec.describe "Newline lexing" do
   def newline_ranges(source)
     lexer = Syntrix::Lexer.new(source, version: "3.2.11")
-    lexer.state!(Syntrix::Lexer::EXPR_BEG, 1589)
+    lexer.lex_state.state!(Syntrix::LexState::EXPR_BEG, 1589)
     ranges = []
     loop do
       token = lexer.next_token

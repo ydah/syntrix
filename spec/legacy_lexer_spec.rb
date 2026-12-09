@@ -4,20 +4,20 @@ RSpec.describe "Ruby 3.0 and 3.1 lexing" do
   it "enters expression-begin state after quoted labels" do
     states = %w[3.0.7 3.1.7 3.2.11].map do |version|
       lexer = Syntrix::Lexer.new(%q({"label": nil}), version: version)
-      lexer.state!(Syntrix::Lexer::EXPR_BEG, 0)
+      lexer.lex_state.state!(Syntrix::LexState::EXPR_BEG, 0)
       3.times { lexer.next_token }
       expect(lexer.next_token.symbol).to eq("tLABEL_END")
-      lexer.state
+      lexer.lex_state.state
     end
-    beg_label = Syntrix::Lexer::EXPR_BEG | Syntrix::Lexer::EXPR_LABEL
-    arg_labeled = Syntrix::Lexer::EXPR_ARG | Syntrix::Lexer::EXPR_LABELED
+    beg_label = Syntrix::LexState::EXPR_BEG | Syntrix::LexState::EXPR_LABEL
+    arg_labeled = Syntrix::LexState::EXPR_ARG | Syntrix::LexState::EXPR_LABELED
     expect(states).to eq([beg_label, beg_label, arg_labeled])
   end
 
   it "uses the modifier token from class state before Ruby 3.2" do
     tokens = %w[3.0.7 3.1.7 3.2.11].map do |version|
       lexer = Syntrix::Lexer.new("class if", version: version)
-      lexer.state!(Syntrix::Lexer::EXPR_BEG, 0)
+      lexer.lex_state.state!(Syntrix::LexState::EXPR_BEG, 0)
       expect(lexer.next_token.symbol).to eq("keyword_class")
       lexer.next_token.symbol
     end
