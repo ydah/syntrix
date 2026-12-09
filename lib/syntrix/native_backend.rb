@@ -51,7 +51,7 @@ module Syntrix
       terminal = symbol && table.terms[symbol]
       name = terminal ? table.names.fetch(terminal) : symbol || "end of input"
       expected_names = outcome.expected.map { |expected| table.names.fetch(table.terms.fetch(expected)) }
-      hit = explain(source, series, location) if outcome.verdict == :invalid && series < "4.0"
+      hit = explain(source, series, location) if outcome.verdict == :invalid && Targets.before?(series, REFERENCE)
       diagnostic = hit ? Diagnostic.for_rule(hit, series, expected: outcome.expected, expected_names: expected_names) : Diagnostic.at(location,
         code: outcome.verdict == :invalid ? "SX-E001" : "SX-E900", severity: :error,
         message: "Unexpected #{name} in Ruby #{version}", expected: outcome.expected,

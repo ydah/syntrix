@@ -18,9 +18,16 @@ module Syntrix
       if version.is_a?(String) && (match = /\A(\d+\.\d+)(?:\.\d+)?\z/.match(version))
         series = match[1]
         grammar = GRAMMARS[series]
-        return grammar if grammar && (version == series || series >= "3.3")
+        return grammar if grammar && (version == series || !before?(series, "3.3"))
       end
       raise UnsupportedVersion, "Unsupported Ruby version #{version.inspect}"
     end
+
+    def self.before?(version, other)
+      (series_numbers(version) <=> series_numbers(other)).negative?
+    end
+
+    def self.series_numbers(version) = version.split(".", 3).first(2).map(&:to_i)
+    private_class_method :series_numbers
   end
 end

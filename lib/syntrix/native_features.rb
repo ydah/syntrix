@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "rules"
+require_relative "targets"
 
 module Syntrix
   class NativeFeatures
@@ -42,7 +43,7 @@ module Syntrix
 
     def initialize(series, warnings_only: false, scope: nil)
       @active = Rules::DEFINITIONS.each_with_object({}) do |rule, active|
-        if series < rule.since && (!warnings_only || rule.severity == :warning)
+        if Targets.before?(series, rule.since) && (!warnings_only || rule.severity == :warning)
           active[rule.feature] = rule
         end
       end
