@@ -8,9 +8,12 @@ require_relative "node"
 module Syntrix
   class Actions
     Pattern = Struct.new(:names, :alternative)
-    Context = Struct.new(:kind, :current_argument, :numbered_count, :numbered_location, :nested_numbered_location, :saved_cmdarg)
+    Context = Struct.new(:kind, :current_argument, :numbered_count, :numbered_location, :nested_numbered_location, :saved_cmdarg, :it_location)
     IDENTIFIER_RULE = /\A(?:user_variable|nonlocal_var): t(?:IDENTIFIER|FID|GVAR|IVAR|CVAR|CONSTANT)\z/
     VOID_VALUES = %i[return break next redo retry pattern_assignment].freeze
+    ARGUMENT_SYMBOLS = %w[paren_args opt_paren_args command_args call_args].freeze
+    KEYWORD_ARGUMENTS = %i[keyword_arguments association associations association_splat].freeze
+    NON_SETTER_OPERATORS = %w[== === != <= >=].freeze
     Lex = Lexer
     REDUCTIONS = Ractor.make_shareable({
       reduce_program: [/\Aprogram: \$@ /],
@@ -36,11 +39,13 @@ module Syntrix
       reduce_unparenthesized_parameters: [/\Af_arglist: \S*[@] f_args term/],
       reduce_optional_parameter_list: ["f_opt_paren_args: none", "f_opt_paren_args: f_empty_arg", /\Af_larglist:/],
       reduce_forwarding_parameters: ["args_tail: args_forward"],
+      reduce_rest_parameter_list: [/\A(?:f_args|args-list_\w+): .*\bf_rest_arg\b/],
       reduce_keyword_parameters_tail: [/\A(?:args_tail|block_args_tail): f_(?:block_)?kwarg\b/],
       reduce_optional_block_parameter: ["opt_f_block_arg: ',' f_block_arg"],
       reduce_anonymous_parameter: ["f_rest_arg: restarg_mark", "f_kwrest: kwrest_mark", "f_block_arg: blkarg_mark"],
       reduce_forwarding_arguments: [/\Aparen_args: .*\bargs_forward rparen\z/],
       reduce_anonymous_block_argument: ["block_arg: tAMPER"],
+      reduce_block_argument: ["block_arg: tAMPER arg_value"],
       reduce_anonymous_rest_argument: ["args: tSTAR", "args: args ',' tSTAR", "arg_splat: tSTAR"],
       reduce_anonymous_keyword_argument: ["assoc: tDSTAR"],
       reduce_keyword_splat: ["assoc: tDSTAR arg_value"],
@@ -49,6 +54,12 @@ module Syntrix
       reduce_quoted_label_association: [/\Aassoc: tSTRING_BEG string_contents tLABEL_END /],
       append_association: ["assocs: assocs ',' assoc"],
       reduce_keyword_arguments: [/\A(?:call_args|opt_call_args): (?:args ',' )?assocs /],
+      reduce_call_arguments: [/\Acall_args: /, /\Aopt_call_args: args ','\z/],
+      reduce_index_assignment: [/\A(?!method_call:)\w+: primary_value '\[' opt_call_args rbracket(?: tOP_ASGN\b|\z)/],
+      reduce_symbol_word: [/\Asymbol_list: symbol_list word\b/],
+      reduce_call_with_block: [/\A(?:primary|command|block_call): .* (?:brace_block|cmd_brace_block|do_block)\z/],
+      reduce_jump_with_arguments: [/\A(?:primary|command): (?:k_(?:return(?:_arg)?|yield|break_arg|next_arg)|keyword_(?:yield|break|next)) (?:'\(' )?(?:call|command)_args\b/],
+      reduce_call: [/\A(?:method_call|command|block_call|block_command): .* (?:paren_args|opt_paren_args|command_args)\z/],
       assignment_target: [/\A(?:lhs|var_lhs|mlhs_node): (?:user_variable|keyword_variable|backref)\z/],
       identifier: [IDENTIFIER_RULE, /\Abackref: t(?:NTH|BACK)_REF\z/, /\Akeyword_variable:/],
       reduce_variable_reference: ["var_ref: user_variable"],
@@ -139,7 +150,8 @@ module Syntrix
       midrule_legacy_case_in_clause: [/\Ap_case_body: keyword_in p_in_kwarg /],
       midrule_alternative_pattern: ["p_alt: p_alt '|' $@ p_expr_basic"],
       midrule_grouped_pattern: [/\Ap_expr_basic: t(?:LBRACE|LPAREN) @ /],
-      midrule_hash_pattern: [/\Ap_expr_basic: tLBRACE p_pktbl /]
+      midrule_hash_pattern: [/\Ap_expr_basic: tLBRACE p_pktbl /],
+      midrule_else_clause: [/\Abodystmt: .* k_else \$@/]
     })
 
     class SemanticError < Error
@@ -159,6 +171,7 @@ module Syntrix
       @pattern_keys = []
       @reduction_handlers = {}
       @midrule_handlers = {}
+      @block_passing_calls = {}.compare_by_identity
     end
 
     def self.handler(handlers, signature)
@@ -201,18 +214,22 @@ module Syntrix
     end
 
     def reduce_defn_head(rule)
-      rule.values.last
+      rule.values.last || rule.locations.last.slice
     end
 
     def reduce_defs_head(rule)
       lexer.state!(Lex::EXPR_ENDFN | Lex::EXPR_LABEL, rule.line + 7)
-      scoped_node(:method_receiver, rule.location, rule.values[1])
+      name = rule.values.last || rule.locations.last.slice
+      Node.new(:method_receiver, name, [rule.values[1]].grep(Node), rule.location)
     end
 
     def reduce_method_definition(rule)
       exit_scope
       values = rule.values
       receiver = values.first if values.first.is_a?(Node) && values.first.kind == :method_receiver
+      if rule.signature.include?(" '=' ") && setter_name?(receiver ? receiver.value : values.first)
+        raise SemanticError.new("setter method cannot be defined in an endless method definition", rule.locations.first)
+      end
       body = receiver ? values.drop(1) : values
       if rule.signature.include?(" modifier_rescue ")
         body = [scoped_node(:rescue, rule.locations.last, body.last), *body[0...-1]]
@@ -294,6 +311,7 @@ module Syntrix
     def reduce_symbol(rule)
       lexer.state!(Lex::EXPR_END, rule.line + 2)
       name = rule.values[1]
+      check_symbol(name, rule.location)
       name ||= rule.signature.start_with?("ssym:") ? rule.locations[1].slice : ""
       Node.new(:symbol, name.is_a?(String) ? name : nil, rule.values.grep(Node), rule.location)
     end
@@ -322,7 +340,15 @@ module Syntrix
 
     def reduce_forwarding_parameters(rule)
       add_forwarding_parameters
-      rule.values.first
+      Node.new(:forwarding_parameters, nil, [], rule.location)
+    end
+
+    def reduce_rest_parameter_list(rule)
+      tail = rule.values.last
+      if tail.is_a?(Node) && tail.kind == :forwarding_parameters
+        raise SemanticError.new("... after rest argument", tail.location)
+      end
+      default_value(rule)
     end
 
     def reduce_keyword_parameters_tail(rule)
@@ -343,13 +369,18 @@ module Syntrix
 
     def reduce_forwarding_arguments(rule)
       require_forwarding("...", "unexpected ...", rule.location)
-      default_value(rule)
+      block = Node.new(:block_pass, nil, [], rule.locations[-2])
+      Node.new(:arguments, nil, [*rule.values.grep(Node), block], rule.location)
     end
 
     def reduce_anonymous_block_argument(rule)
       require_forwarding("&", "no anonymous block parameter", rule.location,
         separate: lexer.profile.on?(:forward_all_excludes_block_forwarding))
-      default_value(rule)
+      Node.new(:block_pass, nil, [], rule.location)
+    end
+
+    def reduce_block_argument(rule)
+      node(:block_pass, rule)
     end
 
     def reduce_anonymous_rest_argument(rule)
@@ -376,8 +407,14 @@ module Syntrix
       Node.new(:association, name, rule.values.grep(Node), rule.location)
     end
 
+    def reduce_symbol_word(rule)
+      check_symbol(rule.values[1], rule.locations[1])
+      default_value(rule)
+    end
+
     def reduce_quoted_label_association(rule)
       name = rule.values[1] || ""
+      check_symbol(name, rule.locations[1])
       Node.new(:association, name.is_a?(String) ? name : nil, rule.values.grep(Node), rule.location)
     end
 
@@ -386,7 +423,57 @@ module Syntrix
       index = rule.signature.split[1] == "assocs" ? 0 : 2
       hash = values[index]
       values[index] = Node.new(:keyword_arguments, association_count(hash), [hash], rule.locations[index])
-      scoped_node(:sequence, rule.location, *values)
+      scoped_node(:arguments, rule.location, *values)
+    end
+
+    def reduce_call_arguments(rule)
+      node(:arguments, rule)
+    end
+
+    def reduce_index_assignment(rule)
+      arguments = rule.values[2]
+      if lexer.profile.on?(:parser_rejects_index_assignment_arguments) && arguments.is_a?(Node)
+        if (keywords = argument_child(arguments, KEYWORD_ARGUMENTS))
+          raise SemanticError.new("keyword arg given in index assignment", keywords.location)
+        end
+        if (block = argument_child(arguments, %i[block_pass]))
+          raise SemanticError.new("block arg given in index assignment", block.location)
+        end
+      end
+      default_value(rule)
+    end
+
+    def reduce_call_with_block(rule)
+      symbols = rule.signature.split(" ").drop(1)
+      call = rule.values.first
+      if (index = symbols.index { |symbol| ARGUMENT_SYMBOLS.include?(symbol) })
+        passes_block = argument_child(rule.values[index], %i[block_pass])
+      elsif call.is_a?(Node) && call.kind == :yield
+        raise SemanticError.new("block given to yield", rule.locations.last)
+      else
+        passes_block = @block_passing_calls.key?(call)
+      end
+      raise SemanticError.new("both block arg and actual block given", rule.locations.last) if passes_block
+
+      default_value(rule)
+    end
+
+    def reduce_jump_with_arguments(rule)
+      if (block = argument_child(rule.values.grep(Node).last, %i[block_pass]))
+        raise SemanticError.new("block argument should not be given", block.location)
+      end
+      reduce_jump(rule)
+    end
+
+    def reduce_call(rule)
+      value = rule.signature.match?(/\Amethod_call: primary_value (?:call_op2? |tCOLON2 )/) ? reduce_receiver_call(rule) : default_value(rule)
+      symbols = rule.signature.split(" ").drop(1)
+      arguments = rule.values[symbols.index { |symbol| ARGUMENT_SYMBOLS.include?(symbol) }]
+      super_call = symbols.first == "keyword_super"
+      if argument_child(arguments, %i[block_pass]) && !(super_call && lexer.profile.on?(:super_ignores_block_argument_conflict))
+        @block_passing_calls[value] = true
+      end
+      value
     end
 
     def reduce_variable_reference(rule)
@@ -492,6 +579,7 @@ module Syntrix
       if name.is_a?(Node)
         raise SemanticError.new("symbol literal with interpolation is not allowed", rule.location)
       end
+      check_symbol(name, rule.location)
       name || ""
     end
 
@@ -908,6 +996,12 @@ module Syntrix
       previous
     end
 
+    def midrule_else_clause(rule)
+      return unless rule.parent.split(" ")[rule.position] == "k_else"
+
+      raise SemanticError.new("else without rescue is useless", rule.locations.last) unless rule.values[-2]
+    end
+
     def enter_scope(kind, closed: true)
       context = Context.new(kind, nil, 0)
       if closed
@@ -937,6 +1031,22 @@ module Syntrix
     end
 
     def nested_command_stack? = @lexer.profile.on?(:parser_uses_nested_command_stack)
+
+    def argument_child(arguments, kinds)
+      return unless arguments.is_a?(Node) && arguments.kind == :arguments
+
+      arguments.children.find { |child| kinds.include?(child.kind) }
+    end
+
+    def check_symbol(name, location)
+      return unless name.is_a?(String) && !name.valid_encoding?
+
+      raise SemanticError.new("invalid symbol", location)
+    end
+
+    def setter_name?(name)
+      name.is_a?(String) && name.end_with?("=") && !NON_SETTER_OPERATORS.include?(name)
+    end
 
     def block_stack(rule)
       is_do = rule.parent.start_with?("do_body")
@@ -1120,6 +1230,7 @@ module Syntrix
       if context.current_argument == name && @lexer.profile.on?(:lexer_rejects_circular_argument_references)
         raise SemanticError.new("circular argument reference - #{name}", node.location)
       end
+      return read_implicit_it(context, node) if name == "it"
       return node unless context.kind == :block && @lexer.numbered_parameter?(name)
       if context.numbered_count == -1
         raise SemanticError.new("ordinary parameter is defined", node.location)
@@ -1130,11 +1241,36 @@ module Syntrix
         detail = "#{@path}:#{used.start_line}: #{outer ? 'outer' : 'inner'} block here"
         raise SemanticError.new("numbered parameter is already used in\n#{detail}", node.location)
       end
+      if (used = context.it_location)
+        message = if @lexer.profile.on?(:parser_reports_implicit_it_conflicts_by_kind)
+          "numbered parameters are not allowed when 'it' is already used\n#{@path}:#{used.start_line}: 'it' is already used here"
+        else
+          "'it' is already used in\n#{@path}:#{used.start_line}: current block here"
+        end
+        raise SemanticError.new(message, node.location)
+      end
 
       index = name.getbyte(1) - 48
       (context.numbered_count + 1).upto(index) { |number| @lexer.define_local("_#{number}", parameter: true) }
       context.numbered_count = [context.numbered_count, index].max
       context.numbered_location ||= node.location
+      node
+    end
+
+    def read_implicit_it(context, node)
+      return node unless context.kind == :block && @lexer.profile.on?(:parser_has_implicit_it) && !@lexer.scope.defined?("it")
+
+      if (used = context.numbered_location)
+        message = if @lexer.profile.on?(:parser_reports_implicit_it_conflicts_by_kind)
+          "'it' is not allowed when a numbered parameter is already used\n#{@path}:#{used.start_line}: numbered parameter is already used here"
+        else
+          "numbered parameter is already used in\n#{@path}:#{used.start_line}: current block here"
+        end
+        raise SemanticError.new(message, node.location)
+      end
+      raise SemanticError.new("ordinary parameter is defined", node.location) if context.numbered_count == -1
+
+      context.it_location ||= node.location
       node
     end
 

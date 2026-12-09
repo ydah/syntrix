@@ -28,9 +28,16 @@ module Syntrix
       compile_rejects_yield_in_toplevel_blocks: [2, 7],
       compile_rejects_yield_in_class_body: [3, 0],
       compile_explains_invalid_retry: [3, 3],
-      compile_limits_keyword_count: [3, 4]
+      compile_limits_keyword_count: [3, 4],
+      super_ignores_block_argument_conflict: [3, 3],
+      parser_has_implicit_it: [3, 4],
+      parser_rejects_index_assignment_arguments: [3, 4],
+      parser_reports_implicit_it_conflicts_by_kind: [4, 0]
     })
-    BEFORE = Ractor.make_shareable({ lexer_rejects_circular_argument_references: [3, 4] })
+    BEFORE = Ractor.make_shareable({
+      lexer_rejects_circular_argument_references: [3, 4],
+      super_ignores_block_argument_conflict: [3, 4]
+    })
 
     attr_reader :version
 

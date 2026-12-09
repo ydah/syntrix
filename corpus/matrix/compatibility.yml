@@ -158,3 +158,103 @@ numbered-parameter-first-used-in-inner-block:
   source: "f { g { _1 }; _1 }"
   since: "2.5"
   until: "2.7"
+endless-setter:
+  source: "def a=(x) = 1"
+  since:
+  until:
+endless-singleton-index-setter:
+  source: "def self.[]=(k, v) = 1"
+  since:
+  until:
+endless-equality-operator:
+  source: "def ==(other) = 1"
+  since: "3.0"
+  until:
+it-after-numbered-parameter:
+  source: "[1].map { _1; it }"
+  since: "2.5"
+  until: "3.4"
+numbered-parameter-after-it:
+  source: "[1].map { it; _1 }"
+  since: "2.5"
+  until: "3.4"
+it-with-ordinary-parameter:
+  source: "[1].map { |x| it }"
+  since: "2.5"
+  until: "3.4"
+it-in-lambda-with-parameter:
+  source: "-> x { it }"
+  since: "2.5"
+  until: "3.4"
+it-in-nested-block:
+  source: "[1].map { _1; [2].map { it } }"
+  since: "2.5"
+  until:
+else-without-rescue:
+  source: "begin; 1; else; 2; end"
+  since: "2.5"
+  until: "2.6"
+block-argument-and-brace-block:
+  source: "f(1, &b) { }"
+  since:
+  until:
+block-argument-and-do-block-command:
+  source: "a.f &b do end"
+  since:
+  until:
+block-argument-in-chained-receiver:
+  source: "a.b(&c).d(&e) do end"
+  since:
+  until:
+block-argument-in-nested-call:
+  source: "f(g(&b)) { }; a(&b).c { }; f g(&b) do end"
+  since: "2.5"
+  until:
+super-block-argument-and-block:
+  source: "def f; super(&b) { }; end"
+  since: "3.3"
+  until: "3.4"
+forwarded-arguments-and-block:
+  source: "def f(...); g(...) { }; end"
+  since:
+  until:
+yield-block-argument:
+  source: "def f; yield 1, &b; end"
+  since:
+  until:
+yield-do-block:
+  source: "def f; yield 1 do end; end"
+  since:
+  until:
+rest-parameter-before-forwarding:
+  source: "def f(*a, ...); end"
+  since:
+  until:
+broken-symbol:
+  source: ':"\xff"'
+  since:
+  until:
+broken-symbol-label:
+  source: 'p("\xff": 1)'
+  since:
+  until:
+broken-symbol-word:
+  source: '%I[\xff]'
+  since:
+  until:
+index-assignment-keyword-argument:
+  source: "a[k: 1] = 2"
+  since: "2.5"
+  until: "3.4"
+index-operator-assignment-block-argument:
+  source: "a[&b] += 1"
+  since: "2.5"
+  until: "3.4"
+index-multiple-assignment-keyword-argument:
+  source: "a[k: 1], b = 2"
+  since: "2.5"
+  until: "3.4"
+index-reference-keyword-argument:
+  source: "a[k: 1]; a[{k: 1}] = 1"
+  since: "2.5"
+  until:
