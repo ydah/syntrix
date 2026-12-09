@@ -13,27 +13,10 @@ module Syntrix
     private
 
     def parse_numeric(start, leading_dot: false)
-      version = @profile.version
-      enter, leave = NUMERIC_STATE_LINES.fetch(version)
+      enter, leave = NUMERIC_STATE_LINES.fetch(@profile.version)
       state!(EXPR_END, enter)
 
-      base = 10
-      prefixed = false
-      if !leading_dot && peek == 48 && (following = peek(1))
-        if (prefix = NUMERIC_BASES[following | 32])
-          @offset += 2
-          prefixed = true
-          base = prefix
-          if base == 8
-            syntax("numeric literal without digits", start, @offset + (peek ? 1 : 0)) unless digit?(peek)
-          elsif !numeric_digit?(peek, base)
-            syntax("numeric literal without digits", start, @offset)
-          end
-        elsif digit?(following) || following == 95
-          base = 8
-        end
-      end
-
+      base, prefixed = leading_dot ? [10, false] : numeric_base(start)
       first_digit = @offset
       decimal = base == 10 && !prefixed
       scan_numeric_digits(base, start, decimal)
@@ -43,20 +26,8 @@ module Syntrix
         scan_numeric_digits(10, start, true)
         floating = true
       end
-
-      marker = decimal && [69, 101].include?(peek)
-      exponent = marker && (digit?(peek(1)) || [43, 45].include?(peek(1)))
-      if exponent
-        @offset += 1
-        if [43, 45].include?(peek)
-          sign = take.chr
-          trailing_numeric_character(sign, start, true) unless digit?(peek)
-        end
-        scan_numeric_digits(10, start, true)
-        floating = true
-      elsif marker && !peek(1) && !@profile.on?(:lexer_rewinds_incomplete_exponent)
-        @offset += 1
-      end
+      exponent = decimal && scan_exponent(start)
+      floating ||= exponent
 
       digits_end = @offset
       rational, imaginary = number_suffix(exponent)
@@ -67,21 +38,51 @@ module Syntrix
       return if leading_dot
 
       digits = @bytes.byteslice(first_digit...digits_end)
-      if rational
-        value = floating ? digits.to_r : Rational(digits.to_i(base))
-        symbol = "tRATIONAL"
-      elsif floating
-        value = digits.to_f
-        symbol = "tFLOAT"
-      else
-        value = digits.to_i(base)
-        symbol = "tINTEGER"
-      end
-      if imaginary
-        value = Complex(0, value)
-        symbol = "tIMAGINARY"
-      end
+      symbol, value = numeric_literal(digits, base, floating, rational, imaginary)
       emit(symbol, start, value)
+    end
+
+    def numeric_base(start)
+      return [10, false] unless peek == 48 && (following = peek(1))
+
+      if (base = NUMERIC_BASES[following | 32])
+        @offset += 2
+        if base == 8
+          syntax("numeric literal without digits", start, @offset + (peek ? 1 : 0)) unless digit?(peek)
+        elsif !numeric_digit?(peek, base)
+          syntax("numeric literal without digits", start, @offset)
+        end
+        [base, true]
+      else
+        [digit?(following) || following == 95 ? 8 : 10, false]
+      end
+    end
+
+    def scan_exponent(start)
+      marker = [69, 101].include?(peek)
+      unless marker && (digit?(peek(1)) || [43, 45].include?(peek(1)))
+        @offset += 1 if marker && !peek(1) && !@profile.on?(:lexer_rewinds_incomplete_exponent)
+        return false
+      end
+
+      @offset += 1
+      if [43, 45].include?(peek)
+        sign = take.chr
+        trailing_numeric_character(sign, start, true) unless digit?(peek)
+      end
+      scan_numeric_digits(10, start, true)
+      true
+    end
+
+    def numeric_literal(digits, base, floating, rational, imaginary)
+      symbol, value = if rational
+        ["tRATIONAL", floating ? digits.to_r : Rational(digits.to_i(base))]
+      elsif floating
+        ["tFLOAT", digits.to_f]
+      else
+        ["tINTEGER", digits.to_i(base)]
+      end
+      imaginary ? ["tIMAGINARY", Complex(0, value)] : [symbol, value]
     end
 
     def scan_numeric_digits(base, start, decimal)
