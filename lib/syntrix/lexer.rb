@@ -559,7 +559,8 @@ module Syntrix
           state!(EXPR_ENDARG, 10282)
           return emit("tBDOT3", start)
         end
-        dropped_label = @lex_state.lpar_beg >= 0 && @lex_state.lpar_beg + 1 == @lex_state.paren_nest && (last & EXPR_LABEL) != 0
+        dropped_label = !@profile.on?(:parser_rejects_forwarding_in_lambda_parameters) && @lex_state.lpar_beg >= 0 &&
+          @lex_state.lpar_beg + 1 == @lex_state.paren_nest && (last & EXPR_LABEL) != 0
         emit(begins && !dropped_label && @profile.on?(:lexer_has_beginless_ranges) ? "tBDOT3" : "tDOT3", start)
       else
         emit(begins && @profile.on?(:lexer_has_beginless_ranges) ? "tBDOT2" : "tDOT2", start)

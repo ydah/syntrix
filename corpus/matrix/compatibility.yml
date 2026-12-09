@@ -258,3 +258,11 @@ index-reference-keyword-argument:
   source: "a[k: 1]; a[{k: 1}] = 1"
   since: "2.5"
   until:
+lambda-forwarding-parameters:
+  source: "->(a, ...) {}"
+  since:
+  until:
+forwarding-in-lambda-body:
+  source: "def f(a, ...) = ->(x) { g(...) }"
+  since: "3.0"
+  until:

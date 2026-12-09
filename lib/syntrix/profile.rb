@@ -32,7 +32,8 @@ module Syntrix
       super_ignores_block_argument_conflict: [3, 3],
       parser_has_implicit_it: [3, 4],
       parser_rejects_index_assignment_arguments: [3, 4],
-      parser_reports_implicit_it_conflicts_by_kind: [4, 0]
+      parser_rewords_numbered_parameter_errors: [4, 0],
+      parser_rejects_forwarding_in_lambda_parameters: [3, 4]
     })
     BEFORE = Ractor.make_shareable({
       lexer_rejects_circular_argument_references: [3, 4],

@@ -39,6 +39,7 @@ module Syntrix
       reduce_unparenthesized_parameters: [/\Af_arglist: \S*[@] f_args term/],
       reduce_optional_parameter_list: ["f_opt_paren_args: none", "f_opt_paren_args: f_empty_arg", /\Af_larglist:/],
       reduce_forwarding_parameters: ["args_tail: args_forward"],
+      reduce_lambda_forwarding_parameters: ["largs_tail: args_forward"],
       reduce_rest_parameter_list: [/\A(?:f_args|args-list_\w+): .*\bf_rest_arg\b/],
       reduce_keyword_parameters_tail: [/\A(?:args_tail|block_args_tail): f_(?:block_)?kwarg\b/],
       reduce_optional_block_parameter: ["opt_f_block_arg: ',' f_block_arg"],
@@ -341,8 +342,16 @@ module Syntrix
     end
 
     def reduce_forwarding_parameters(rule)
+      if profile.on?(:parser_rejects_forwarding_in_lambda_parameters) && lex_state.lpar_beg >= 0 &&
+         [lex_state.lpar_beg, lex_state.lpar_beg + 1].include?(lex_state.paren_nest)
+        reduce_lambda_forwarding_parameters(rule)
+      end
       add_forwarding_parameters
       Node.new(:forwarding_parameters, nil, [], rule.location)
+    end
+
+    def reduce_lambda_forwarding_parameters(rule)
+      raise SemanticError.new("unexpected ... in lambda argument", rule.location)
     end
 
     def reduce_rest_parameter_list(rule)
@@ -1237,11 +1246,16 @@ module Syntrix
 
       outer = @context.reverse_each.drop(1).take_while { |frame| frame.kind == :block }.find(&:numbered_location)
       if (used = outer&.numbered_location || context.nested_numbered_location)
-        detail = "#{@path}:#{used.start_line}: #{outer ? 'outer' : 'inner'} block here"
-        raise SemanticError.new("numbered parameter is already used in\n#{detail}", node.location)
+        block = outer ? "outer" : "inner"
+        message = if profile.on?(:parser_rewords_numbered_parameter_errors)
+          "numbered parameter is already used in #{block} block\n#{@path}:#{used.start_line}: numbered parameter is already used here"
+        else
+          "numbered parameter is already used in\n#{@path}:#{used.start_line}: #{block} block here"
+        end
+        raise SemanticError.new(message, node.location)
       end
       if (used = context.it_location)
-        message = if profile.on?(:parser_reports_implicit_it_conflicts_by_kind)
+        message = if profile.on?(:parser_rewords_numbered_parameter_errors)
           "numbered parameters are not allowed when 'it' is already used\n#{@path}:#{used.start_line}: 'it' is already used here"
         else
           "'it' is already used in\n#{@path}:#{used.start_line}: current block here"
@@ -1260,7 +1274,7 @@ module Syntrix
       return node unless context.kind == :block && profile.on?(:parser_has_implicit_it) && !scope.defined?("it")
 
       if (used = context.numbered_location)
-        message = if profile.on?(:parser_reports_implicit_it_conflicts_by_kind)
+        message = if profile.on?(:parser_rewords_numbered_parameter_errors)
           "'it' is not allowed when a numbered parameter is already used\n#{@path}:#{used.start_line}: numbered parameter is already used here"
         else
           "numbered parameter is already used in\n#{@path}:#{used.start_line}: current block here"

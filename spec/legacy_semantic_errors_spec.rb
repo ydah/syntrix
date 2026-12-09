@@ -73,4 +73,21 @@ RSpec.describe "CRuby semantic errors" do
       end
     end
   end
+
+  it "reports ... in lambda parameters as a parser error from Ruby 3.4" do
+    source = "->(a, ...) {}"
+    expect(Syntrix.check(source, ruby: "3.3").diagnostics.map(&:message)).to eq(['Unexpected "..." in Ruby 3.3.14'])
+    %w[3.4 4.0 4.1].each do |version|
+      diagnostics = Syntrix.check(source, ruby: version).diagnostics
+      expect(diagnostics.map { |diagnostic| [diagnostic.message, diagnostic.range] }).to eq([["unexpected ... in lambda argument", 6...9]])
+    end
+  end
+
+  it "names the block in nested numbered parameter errors from Ruby 4.0" do
+    source = "[1].map { _1; [2].map { _1 } }"
+    expect(Syntrix.check(source, ruby: "3.4", path: "a.rb").diagnostics.map(&:message))
+      .to eq(["numbered parameter is already used in\na.rb:1: outer block here"])
+    expect(Syntrix.check(source, ruby: "4.0", path: "a.rb").diagnostics.map(&:message))
+      .to eq(["numbered parameter is already used in outer block\na.rb:1: numbered parameter is already used here"])
+  end
 end
