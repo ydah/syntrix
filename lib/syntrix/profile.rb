@@ -39,12 +39,14 @@ module Syntrix
       parser_rejects_safe_navigation_in_multiple_assignment: [2, 7],
       value_expr_checks_rescue_and_ensure: [3, 4],
       lexer_reads_backslash_at_eof_as_newline_character: [3, 2],
-      pattern_checks_rest_variable_duplicates: [3, 3]
+      pattern_checks_rest_variable_duplicates: [3, 3],
+      lexer_loses_dot_after_integer_at_eof: [2, 5]
     })
     BEFORE = Ractor.make_shareable({
       lexer_rejects_circular_argument_references: [3, 4],
       super_ignores_block_argument_conflict: [3, 4],
-      lexer_reads_backslash_at_eof_as_newline_character: [3, 4]
+      lexer_reads_backslash_at_eof_as_newline_character: [3, 4],
+      lexer_loses_dot_after_integer_at_eof: [3, 3]
     })
 
     attr_reader :version

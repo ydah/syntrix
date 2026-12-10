@@ -37,6 +37,10 @@ module Syntrix
       state!(@profile.on?(:lexer_numeric_ends_in_end_only) ? EXPR_END : EXPR_END | EXPR_ENDARG, leave)
       return if leading_dot
 
+      if decimal && !floating && !rational && !imaginary && peek == 46 && peek(1).nil? &&
+         @profile.on?(:lexer_loses_dot_after_integer_at_eof)
+        @offset += 1
+      end
       digits = @bytes.byteslice(first_digit...digits_end)
       symbol, value = numeric_literal(digits, base, floating, rational, imaginary)
       emit(symbol, start, value)
