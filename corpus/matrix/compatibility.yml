@@ -378,3 +378,23 @@ character-backslash-at-eof:
   source: 'p ?\'
   since: "3.2"
   until: "3.4"
+duplicate-rest-pattern-variable:
+  source: "case 1; in [a, *a]; end"
+  since: "2.7"
+  until: "3.3"
+duplicate-find-pattern-rest-variable:
+  source: "case 1; in [*a, 1, *a]; end"
+  since: "3.0"
+  until: "3.3"
+rest-pattern-variable-in-alternative:
+  source: "case 1; in [1, *a] | [2]; end"
+  since:
+  until:
+assign-outer-numbered-parameter:
+  source: "proc { _1; proc { _1 = 1 } }"
+  since: "2.5"
+  until:
+operator-assign-outer-numbered-parameter:
+  source: "proc { _1; proc { _1 += 1 } }"
+  since: "2.5"
+  until: "2.7"

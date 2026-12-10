@@ -38,7 +38,8 @@ module Syntrix
       singleton_rejects_interpolated_symbols: [3, 3],
       parser_rejects_safe_navigation_in_multiple_assignment: [2, 7],
       value_expr_checks_rescue_and_ensure: [3, 4],
-      lexer_reads_backslash_at_eof_as_newline_character: [3, 2]
+      lexer_reads_backslash_at_eof_as_newline_character: [3, 2],
+      pattern_checks_rest_variable_duplicates: [3, 3]
     })
     BEFORE = Ractor.make_shareable({
       lexer_rejects_circular_argument_references: [3, 4],

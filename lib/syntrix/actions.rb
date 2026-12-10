@@ -79,6 +79,7 @@ module Syntrix
       reduce_pattern_variable: ["p_variable: tIDENTIFIER", "p_rest: tSTAR tIDENTIFIER"],
       reduce_pattern_keyword_rest: ["p_kwrest: kwrest_mark tIDENTIFIER"],
       reduce_pattern_rest_arguments: [/\Ap_args_tail: tSTAR tIDENTIFIER\b/],
+      reduce_pattern_rest_after_head: [/\Ap_args: p_args_head tSTAR tIDENTIFIER\b/],
       reduce_alternative_pattern_with_midrule: ["p_alt: p_alt '|' $@ p_expr_basic"],
       reduce_alternative_pattern_begin: ["p_alt_begin: "],
       reduce_alternative_pattern_with_begin: ["p_alt: p_alt '|' p_alt_begin p_expr_basic"],
@@ -558,7 +559,11 @@ module Syntrix
     end
 
     def reduce_pattern_variable(rule)
-      declare_pattern_local(rule.values.last, rule.locations.last)
+      if rule.signature.start_with?("p_rest:") && !profile.on?(:pattern_checks_rest_variable_duplicates)
+        declare_rest_pattern_local(rule.values.last, rule.locations.last)
+      else
+        declare_pattern_local(rule.values.last, rule.locations.last)
+      end
       Node.new(:pattern_binding, rule.values.last, [], rule.locations.last)
     end
 
@@ -575,9 +580,16 @@ module Syntrix
 
     def reduce_pattern_rest_arguments(rule)
       name = rule.values[1]
-      declare_pattern_local(name, rule.locations[1])
+      declare_rest_pattern_local(name, rule.locations[1])
       binding = Node.new(:pattern_binding, name, [], rule.locations[1])
       scoped_node(:sequence, rule.location, binding, rule.values[3])
+    end
+
+    def reduce_pattern_rest_after_head(rule)
+      name = rule.values[2]
+      declare_rest_pattern_local(name, rule.locations[2])
+      binding = Node.new(:pattern_binding, name, [], rule.locations[2])
+      scoped_node(:sequence, rule.location, rule.values[0], binding, rule.values[4])
     end
 
     def reduce_alternative_pattern_with_midrule(rule)
@@ -1252,6 +1264,11 @@ module Syntrix
       @lex_state.in_kwarg = previous
     end
 
+    def declare_rest_pattern_local(name, location)
+      reserve_numbered_name(name, location)
+      scope.declare(name)
+    end
+
     def declare_pattern_local(name, location)
       if (pattern = @patterns.last) && !name.start_with?("_")
         raise SemanticError.new("duplicated variable name", location) if pattern.names.key?(name)
@@ -1419,8 +1436,13 @@ module Syntrix
       name = target.value
       case target.kind
       when "tIDENTIFIER"
-        reserve_numbered_name(name, target.location)
+        context = @context.last
+        if context.kind == :block && context.numbered_count.positive? && profile.numbered_parameter?(name)
+          raise SemanticError.new("Can't assign to numbered parameter #{name}", target.location)
+        end
+        reserve_numbered_name(name, target.location) unless scope.defined?(name)
         scope.declare(name)
+        read_local(target) if rule.signature.start_with?("var_lhs:")
       when "tNTH_REF", "tBACK_REF" then raise SemanticError.new("Can't set variable #{name}", target.location)
       when "tCONSTANT"
         raise SemanticError.new("dynamic constant assignment", target.location) if in_method?
