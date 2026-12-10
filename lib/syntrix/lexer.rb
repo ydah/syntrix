@@ -626,17 +626,21 @@ module Syntrix
 
     def parse_atmark(start)
       symbol = take_if(64) ? "tCVAR" : "tIVAR"
-      kind = symbol == "tCVAR" ? "class" : "instance"
+      kind = symbol == "tCVAR" ? "a class" : "an instance"
       match = IDENTIFIER.match(@bytes, @offset)
       unless match
         prefix = @bytes.byteslice(start...@offset)
-        message = digit?(peek) ? "`#{prefix}#{peek.chr}' is not allowed as #{kind} variable name" :
-          "`#{prefix}' without identifiers is not allowed as an #{kind} variable name"
+        message = digit?(peek) ? "#{quote("#{prefix}#{peek.chr}")} is not allowed as #{kind} variable name" :
+          "#{quote(prefix)} without identifiers is not allowed as #{kind} variable name"
         syntax(message, start, @offset)
       end
       @offset = match.end(0)
       state!(state?(EXPR_FNAME) ? EXPR_ENDFN : EXPR_END, 9656)
       emit(symbol, start, variable_name(start))
+    end
+
+    def quote(text)
+      @profile.on?(:lexer_uses_single_quotes_in_errors) ? "'#{text}'" : "`#{text}'"
     end
 
     def variable_name(start)
@@ -663,7 +667,7 @@ module Syntrix
           take
         else
           @offset -= 1
-          return emit("'$'", start)
+          return emit("YYUNDEF", start)
         end
       elsif GLOBAL_PUNCTUATION.include?(peek)
         take
@@ -674,9 +678,9 @@ module Syntrix
         state!(EXPR_END, 9611)
       else
         if peek && !space?(peek)
-          syntax("`$#{peek.chr}' is not allowed as a global variable name", start, @offset)
+          syntax("#{quote("$#{peek.chr}")} is not allowed as a global variable name", start, @offset)
         end
-        syntax("`$' without identifiers is not allowed as a global variable name", start, @offset)
+        syntax("#{quote("$")} without identifiers is not allowed as a global variable name", start, @offset)
       end
       emit(symbol, start, variable_name(start))
     end

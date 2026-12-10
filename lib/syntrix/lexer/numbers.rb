@@ -131,7 +131,7 @@ module Syntrix
         when 69, 101 then finish -= 1
         end
       end
-      opening = @profile.on?(:lexer_uses_single_quotes_in_numeric_errors) ? "'" : "`"
+      opening = @profile.on?(:lexer_uses_single_quotes_in_errors) ? "'" : "`"
       syntax("trailing #{opening}#{character}' in number", start, finish)
     end
   end

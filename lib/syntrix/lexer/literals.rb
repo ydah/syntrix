@@ -82,7 +82,9 @@ module Syntrix
       encoding = @source.encoding
       if peek == 92
         take
-        if peek == 117
+        if peek.nil? && @profile.on?(:lexer_reads_backslash_at_eof_as_newline_character)
+          value = +"\n"
+        elsif peek == 117
           take
           value = literal_unicode_escape(start, single: true)
           encoding = Encoding::UTF_8
@@ -405,7 +407,12 @@ module Syntrix
       start = @offset
       take
       byte = peek
-      return [syntax("Invalid escape character syntax", start), false] unless byte
+      unless byte
+        return [missing_heredoc(literal.heredoc), false] if literal.heredoc
+
+        kind = literal.words ? "list" : literal.regexp ? "regexp" : "string"
+        return [syntax("unterminated #{kind} meets end of file", start), false]
+      end
 
       if [10, 13].include?(byte) && (byte == 10 || peek(1) == 10)
         newline = take_literal_character

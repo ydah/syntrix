@@ -18,7 +18,7 @@ module Syntrix
       lexer_preserves_newline_span: [3, 2],
       lexer_leaves_fraction_to_dot: [2, 7],
       lexer_numeric_ends_in_end_only: [2, 6],
-      lexer_uses_single_quotes_in_numeric_errors: [3, 4],
+      lexer_uses_single_quotes_in_errors: [3, 4],
       lexer_rewinds_incomplete_exponent: [3, 3],
       forwarding_reports_block_conflicts: [3, 3],
       forward_all_excludes_block_forwarding: [3, 4],
@@ -37,11 +37,13 @@ module Syntrix
       parser_rejects_return_in_singleton_class: [3, 4],
       singleton_rejects_interpolated_symbols: [3, 3],
       parser_rejects_safe_navigation_in_multiple_assignment: [2, 7],
-      value_expr_checks_rescue_and_ensure: [3, 4]
+      value_expr_checks_rescue_and_ensure: [3, 4],
+      lexer_reads_backslash_at_eof_as_newline_character: [3, 2]
     })
     BEFORE = Ractor.make_shareable({
       lexer_rejects_circular_argument_references: [3, 4],
-      super_ignores_block_argument_conflict: [3, 4]
+      super_ignores_block_argument_conflict: [3, 4],
+      lexer_reads_backslash_at_eof_as_newline_character: [3, 4]
     })
 
     attr_reader :version

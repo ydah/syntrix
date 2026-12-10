@@ -370,3 +370,11 @@ begin-rescue-value:
   source: "def f; x = begin; return; rescue; 1; end; end"
   since: "2.5"
   until:
+dollar-hyphen-without-name:
+  source: "p $- "
+  since:
+  until:
+character-backslash-at-eof:
+  source: 'p ?\'
+  since: "3.2"
+  until: "3.4"

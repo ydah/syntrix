@@ -90,4 +90,20 @@ RSpec.describe "CRuby semantic errors" do
     expect(Syntrix.check(source, ruby: "4.0", path: "a.rb").diagnostics.map(&:message))
       .to eq(["numbered parameter is already used in outer block\na.rb:1: numbered parameter is already used here"])
   end
+
+  it "words variable name errors as CRuby does, quoting with single quotes from Ruby 3.4" do
+    expect(Syntrix.check("p @1", ruby: "3.3").diagnostics.map(&:message)).to eq(["`@1' is not allowed as an instance variable name"])
+    expect(Syntrix.check("p @@", ruby: "3.4").diagnostics.map(&:message))
+      .to eq(["'@@' without identifiers is not allowed as a class variable name"])
+    expect(Syntrix.check("p $", ruby: "4.0").diagnostics.map(&:message))
+      .to eq(["'$' without identifiers is not allowed as a global variable name"])
+  end
+
+  it "reports a backslash at the end of a literal as an unterminated literal" do
+    { "p '\\" => "unterminated string meets end of file", "p %w[\\" => "unterminated list meets end of file",
+      "p /\\" => "unterminated regexp meets end of file",
+      "x = <<A\n\\" => %(can't find string "A" anywhere before EOF) }.each do |source, message|
+      expect(Syntrix.check(source, ruby: "3.4").diagnostics.map(&:message)).to eq([message]), source
+    end
+  end
 end
