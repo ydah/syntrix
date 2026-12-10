@@ -322,3 +322,51 @@ scoped-constant-operator-assignment-in-method:
   source: "def f; Foo::Bar += 1; ::Baz ||= 2; end"
   since: "2.5"
   until:
+void-command-assignment:
+  source: "def f; x = return 1; end"
+  since:
+  until:
+void-command-argument:
+  source: "def f; p(return 1); end"
+  since:
+  until:
+void-next-with-value-condition:
+  source: "while true; if next 1; end; end"
+  since:
+  until:
+void-unary-operand:
+  source: "def f; !return; end"
+  since:
+  until:
+void-ternary-condition:
+  source: "def f; (return) ? 1 : 2; end"
+  since:
+  until:
+void-rightward-assignment:
+  source: "def f; (return) => x; end"
+  since:
+  until:
+void-range-begin:
+  source: "def f; (return)..1; end"
+  since:
+  until:
+rescue-modifier-value:
+  source: "def f; x = (return rescue 1); end"
+  since: "2.5"
+  until:
+rescue-modifier-void-value:
+  source: "def f; x = (return rescue return); end"
+  since: "2.5"
+  until: "3.4"
+begin-rescue-void-value:
+  source: "def f; x = begin; return; rescue; return; end; end"
+  since: "2.5"
+  until: "3.4"
+begin-ensure-void-value:
+  source: "def f; x = begin; 1; ensure; return; end; end"
+  since: "2.5"
+  until: "3.4"
+begin-rescue-value:
+  source: "def f; x = begin; return; rescue; 1; end; end"
+  since: "2.5"
+  until:

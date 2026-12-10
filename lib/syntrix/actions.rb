@@ -10,6 +10,8 @@ module Syntrix
   class Actions
     Pattern = Struct.new(:names, :alternative)
     Context = Struct.new(:kind, :current_argument, :numbered_count, :numbered_location, :nested_numbered_location, :saved_cmdarg, :it_location)
+    ProtectedBody = Data.define(:body, :rescue_clause, :otherwise, :ensure_body)
+    RescueClause = Data.define(:body, :following)
     IDENTIFIER_RULE = /\A(?:user_variable|nonlocal_var): t(?:IDENTIFIER|FID|GVAR|IVAR|CVAR|CONSTANT)\z/
     VOID_VALUES = %i[return break next redo retry pattern_assignment].freeze
     ARGUMENT_SYMBOLS = %w[paren_args opt_paren_args command_args call_args].freeze
@@ -129,6 +131,17 @@ module Syntrix
       reduce_conditional_modifier: [/\Astmt: stmt modifier_(if|unless) expr_value\z/],
       reduce_newline_terminator: ["term: '\\n'"]
     })
+    VALUE_OPERANDS = Ractor.make_shareable([
+      [/\Avalue_expr_\w+: \w+\z/, :first],
+      [/\Acommand_rhs: command_call\b/, :first],
+      [/\Astmt: mlhs '=' (?:lex_ctxt )?command_call\z/, :last],
+      [/\Aexpr: arg (?:tASSOC|keyword_in)\b/, :first],
+      [/\A(?:arg|range_expr_arg): (?:arg t(?:DOT2|DOT3)(?: arg)?|t(?:BDOT2|BDOT3) arg)\z/, :arg],
+      [/\A(?:arg|ternary): arg '\?' /, :first],
+      [/\Aarg_rhs: arg modifier_rescue /, :first],
+      [/\Acall_args: command\z/, :first],
+      [/\A(?:arg|expr): (?:'!'|'~'|tUMINUS|tUPLUS|keyword_not) .*\b(?:arg|expr|command_call)\z/, :last]
+    ])
     MIDRULES = Ractor.make_shareable({
       midrule_program: [/\Aprogram: \$@ /],
       midrule_method_name_list: [/\Astmt: keyword_alias/, /\Aundef_list:/],
@@ -178,8 +191,20 @@ module Syntrix
       @patterns = []
       @pattern_keys = []
       @reduction_handlers = {}
+      @value_operands = {}
       @midrule_handlers = {}
       @block_passing_calls = {}.compare_by_identity
+    end
+
+    def self.value_operands(signature)
+      _, position = VALUE_OPERANDS.find { |matcher, _| matcher.match?(signature) }
+      symbols = signature.split(" ").drop(1)
+      case position
+      when :first then [0]
+      when :last then [symbols.size - 1]
+      when :arg then symbols.each_index.select { |index| symbols[index] == "arg" }
+      else []
+      end.freeze
     end
 
     def self.handler(handlers, signature)
@@ -191,6 +216,8 @@ module Syntrix
         name = @midrule_handlers.fetch(rule.parent) { |parent| @midrule_handlers[parent] = Actions.handler(MIDRULES, parent) }
         __send__(name, rule) if name
       else
+        operands = @value_operands.fetch(rule.signature) { |signature| @value_operands[signature] = Actions.value_operands(signature) }
+        operands.each { |index| check_value(rule.values[index]) }
         name = @reduction_handlers.fetch(rule.signature) { |signature| @reduction_handlers[signature] = Actions.handler(REDUCTIONS, signature) }
         name ? __send__(name, rule) : default_value(rule)
       end
@@ -813,31 +840,38 @@ module Syntrix
 
     def reduce_jump(rule)
       kind = rule.signature.split(" ", 3)[1].sub(/\A(?:k_|keyword_)/, "").to_sym
-      kind = :return if kind == :return_arg
+      kind = kind.to_s.delete_suffix("_arg").to_sym
       node(kind, rule)
     end
 
     def reduce_rescue_clause(rule)
-      node(:rescue, rule)
+      body = rule.values[rule.signature.split(" ").drop(1).index { |symbol| symbol.start_with?("compstmt") }]
+      Node.new(:rescue, RescueClause.new(body, rule.values.last), rule.values.grep(Node), rule.location)
     end
 
     def reduce_ensure_clause(rule)
-      node(:ensure, rule)
+      Node.new(:ensure, rule.values[1], rule.values.grep(Node), rule.location)
     end
 
     def reduce_body_statement(rule)
-      handlers, otherwise = rule.values.drop(1).grep(Node).partition { |child| %i[rescue ensure].include?(child.kind) }
-      if handlers.any?
-        alternative = scoped_node(:rescue_else, rule.location, *otherwise) unless otherwise.empty?
-        scoped_node(:protected_body, rule.location, *handlers.reverse, rule.values.first, alternative)
-      else
-        rule.values.first
-      end
+      symbols = rule.signature.split(" ").drop(1)
+      rescue_clause = rule.values[symbols.index("opt_rescue")]
+      ensure_clause = rule.values[symbols.index("opt_ensure")]
+      handlers = [rescue_clause, ensure_clause].grep(Node)
+      return rule.values.first if handlers.empty?
+
+      else_index = symbols.index("opt_else") || symbols.index("k_else")&.then { |start| symbols.index.with_index { |symbol, index| index > start && symbol.start_with?("compstmt") } }
+      otherwise = rule.values[else_index] if else_index
+      alternative = scoped_node(:rescue_else, rule.location, otherwise) if otherwise.is_a?(Node)
+      parts = ProtectedBody.new(rule.values.first, rescue_clause, otherwise, ensure_clause&.value)
+      Node.new(:protected_body, parts, [*handlers.reverse, rule.values.first, alternative].grep(Node), rule.location)
     end
 
     def reduce_rescue_modifier(rule)
-      rescue_body = scoped_node(:rescue, rule.locations.last, rule.values.last)
-      scoped_node(:sequence, rule.location, rescue_body, *rule.values[0...-1])
+      handler = rule.values.last
+      rescue_body = Node.new(:rescue, RescueClause.new(handler, nil), [handler].grep(Node), rule.locations.last)
+      parts = ProtectedBody.new(rule.values.first, rescue_body, nil, nil)
+      Node.new(:protected_body, parts, [rescue_body, *rule.values[0...-1]].grep(Node), rule.location)
     end
 
     def reduce_conditional(rule)
@@ -1138,25 +1172,68 @@ module Syntrix
     end
 
     def check_value(value)
-      legacy_conditional = !profile.on?(:compile_allows_conditional_exit_values)
+      exit_node = profile.on?(:compile_allows_conditional_exit_values) ? void_node(value) : legacy_void_node(value)
+      raise SemanticError.new("void value expression", exit_node.location) if exit_node
+    end
+
+    def void_node(value)
       sources = [value]
       first_exit = nil
       until sources.empty?
         current = sources.pop
-        unless current.is_a?(Node)
-          return unless legacy_conditional
-          next
-        end
+        return unless current.is_a?(Node)
 
         case current.kind
         when *VOID_VALUES then first_exit ||= current
         when :conditional then sources.concat(current.value.reverse)
         when :sequence then sources << current.children.last
         when :short_circuit then sources << current.value
-        else return unless legacy_conditional
+        when :protected_body
+          found = void_protected_body(current.value) or return
+          first_exit ||= found
+        else return
         end
       end
-      raise SemanticError.new("void value expression", first_exit.location) if first_exit
+      first_exit
+    end
+
+    def legacy_void_node(value)
+      sources = [value]
+      first_exit = nil
+      until sources.empty?
+        current = sources.pop
+        next unless current.is_a?(Node)
+
+        case current.kind
+        when *VOID_VALUES then first_exit ||= current
+        when :conditional then sources.concat(current.value.reverse)
+        when :sequence then sources << current.children.last
+        when :short_circuit then sources << current.value
+        end
+      end
+      first_exit
+    end
+
+    def void_protected_body(parts)
+      return unless profile.on?(:value_expr_checks_rescue_and_ensure)
+
+      head = parts.rescue_clause ? void_rescue(parts) : void_node(parts.body)
+      head || void_node(parts.ensure_body)
+    end
+
+    def void_rescue(parts)
+      found = void_node(parts.body) or return
+      clause = parts.rescue_clause
+      while clause
+        unless void_node(clause.value.body)
+          found = nil
+          break
+        end
+        clause = clause.value.following
+      end
+      return found unless parts.otherwise
+
+      (otherwise = void_node(parts.otherwise)) && (found || otherwise)
     end
 
     def open_pattern(line, keys: true)
