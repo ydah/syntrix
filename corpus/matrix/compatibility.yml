@@ -402,3 +402,7 @@ integer-with-trailing-dot-at-eof:
   source: "p 1."
   since: "2.5"
   until: "3.3"
+numbered-name-command-outside-block:
+  source: "_2 :a"
+  since: "2.5"
+  until: "3.2"

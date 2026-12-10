@@ -25,7 +25,8 @@ RSpec.describe Syntrix::NativeBackend do
     "[0].each { |x| _1 }" => "ordinary parameter is defined",
     "def f(a = a); end" => "circular argument reference - a",
     "def f(a, a); end" => "duplicated argument name",
-    "def f(A); end" => "formal argument cannot be a constant"
+    "def f(A); end" => "formal argument cannot be a constant",
+    "def f(@a); end" => "formal argument cannot be an instance variable"
   }.each do |source, message|
     it "reports #{message} for #{source}" do
       result = check(source)

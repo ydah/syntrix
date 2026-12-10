@@ -210,7 +210,7 @@ module Syntrix
         constant = first_byte.between?(65, 90) || (first_byte >= 128 && name.match?(/\A[[:upper:]]/))
         kind = constant ? "tCONSTANT" : "tIDENTIFIER"
       end
-      numbered = @profile.numbered_parameter?(name)
+      numbered = @profile.numbered_parameter?(name) && @profile.on?(:lexer_treats_numbered_names_as_variables)
       if ((previous & (EXPR_DOT | EXPR_FNAME)).zero?) && kind == "tIDENTIFIER" && (@scope.defined?(name) || numbered)
         state!(EXPR_END | EXPR_LABEL, 9811)
       end

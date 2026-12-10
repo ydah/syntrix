@@ -660,8 +660,8 @@ module Syntrix
     end
 
     def reduce_bad_parameter(rule)
-      kind = { "tCONSTANT" => "constant", "tIVAR" => "instance variable", "tGVAR" => "global variable", "tCVAR" => "class variable" }
-      raise SemanticError.new("formal argument cannot be a #{kind.fetch(rule.signature.split.last)}", rule.location)
+      kind = { "tCONSTANT" => "a constant", "tIVAR" => "an instance variable", "tGVAR" => "a global variable", "tCVAR" => "a class variable" }
+      raise SemanticError.new("formal argument cannot be #{kind.fetch(rule.signature.split.last)}", rule.location)
     end
 
     def reduce_lowercase_class_name(rule)
