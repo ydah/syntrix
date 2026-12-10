@@ -449,7 +449,7 @@ module Syntrix
         state!(EXPR_BEG | EXPR_LABEL, 10409)
         emit("','", start)
       else
-        syntax(format("Invalid char `\\x%02X' in expression", byte), start, @offset)
+        syntax("Invalid char #{quote(format("\\x%02X", byte))} in expression", start, @offset)
       end
     end
 

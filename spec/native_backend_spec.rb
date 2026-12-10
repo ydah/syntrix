@@ -33,6 +33,10 @@ RSpec.describe Syntrix::NativeBackend do
     end
   end
 
+  it "compiles regexps without printing Ruby's warnings about them" do
+    expect { expect(check("p /a**/; p /[aa]/")).to be_valid }.not_to output.to_stderr
+  end
+
   it "allows underscore-prefixed duplicate parameters and shadowing in nested blocks" do
     expect(check("def f(_a, _a); [1].each { |_a| _a }; end")).to be_valid
   end

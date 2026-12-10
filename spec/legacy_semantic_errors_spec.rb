@@ -97,6 +97,8 @@ RSpec.describe "CRuby semantic errors" do
       .to eq(["'@@' without identifiers is not allowed as a class variable name"])
     expect(Syntrix.check("p $", ruby: "4.0").diagnostics.map(&:message))
       .to eq(["'$' without identifiers is not allowed as a global variable name"])
+    expect(Syntrix.check("p 1 \x01", ruby: "3.3").diagnostics.map(&:message)).to eq(["Invalid char `\\x01' in expression"])
+    expect(Syntrix.check("p 1 \x01", ruby: "3.4").diagnostics.map(&:message)).to eq(["Invalid char '\\x01' in expression"])
   end
 
   it "reports a backslash at the end of a literal as an unterminated literal" do

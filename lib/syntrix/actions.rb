@@ -1310,11 +1310,19 @@ module Syntrix
           end
           body.force_encoding(encoding)
         end
-        Regexp.new(body, options & 0xff)
+        build_regexp(body, options & 0xff)
       end
       Node.new(:regexp, regexp, children, rule.location)
     rescue RegexpError => error
       raise SemanticError.new(error.message, rule.location)
+    end
+
+    def build_regexp(body, options)
+      verbose = $VERBOSE
+      $VERBOSE = nil
+      Regexp.new(body, options)
+    ensure
+      $VERBOSE = verbose
     end
 
     def append_string(previous, content, location)
