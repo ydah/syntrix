@@ -295,7 +295,7 @@ omitted-hash-value-predicate:
   since:
   until:
 safe-navigation-multiple-assignment:
-  source: "a&.b, c = 1"
+  source: "defined?((a&.b, c = 1))"
   since: "2.5"
   until: "2.7"
 safe-navigation-assignment:
