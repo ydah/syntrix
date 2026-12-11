@@ -393,7 +393,7 @@ rest-pattern-variable-in-alternative:
 assign-outer-numbered-parameter:
   source: "proc { _1; proc { _1 = 1 } }"
   since: "2.5"
-  until:
+  until: "4.1"
 operator-assign-outer-numbered-parameter:
   source: "proc { _1; proc { _1 += 1 } }"
   since: "2.5"
