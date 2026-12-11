@@ -262,6 +262,7 @@ module Syntrix
           char = @bytes.getbyte(following)
           neighbor = @bytes.getbyte(following + 1)
           return if (char == 46 && neighbor != 46) || (char == 38 && neighbor == 46)
+          return if @profile.on?(:lexer_continues_before_leading_logical) && leading_logical?(following)
           break unless char == 35 && @profile.on?(:lexer_skips_comment_before_leading_dot)
 
           @offset = following + 1
@@ -283,6 +284,19 @@ module Syntrix
       @lex_state.command_start = true
       state!(EXPR_BEG, 9960)
       emit("'\\n'", start, nil, previous_end)
+    end
+
+    # parse.y v4_0_10:10620 continues a line before `&&`, `||`, `and`, or `or`
+    def leading_logical?(at)
+      case @bytes.getbyte(at)
+      when 38, 124
+        @bytes.getbyte(at + 1) == @bytes.getbyte(at) && @bytes.getbyte(at + 2) != 61
+      when 97, 111
+        word = @bytes.getbyte(at) == 97 ? "and" : "or"
+        following = @bytes.getbyte(at + word.bytesize)
+        @bytes.byteslice(at, word.bytesize) == word && !identifier?(following) && !digit?(following) &&
+          following != 33 && following != 63
+      end
     end
 
     def comment(start)

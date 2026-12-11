@@ -441,3 +441,14 @@ constant-keyword-parameter:
   source: "def f(A: 1); end"
   since:
   until:
+leading-logical-operators:
+  source: |
+    if a
+      # either
+      && b
+    || c
+      and d
+    or e
+    end
+  since: "4.0"
+  until:

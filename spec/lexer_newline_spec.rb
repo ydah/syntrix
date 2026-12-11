@@ -25,4 +25,14 @@ RSpec.describe "Newline lexing" do
   it "skips the newline across comments before a leading call operator" do
     expect(newline_ranges("x = 'x'\n# comment\n  &.size\n")).to eq(["3.8-3.9"])
   end
+
+  it "continues a line before a leading logical operator from Ruby 4.0" do
+    %W[a\n&&\sb a\n||\sb a\nand\sb a\n#\sc\nor\sb].each do |source|
+      expect(Syntrix.check(source, ruby: "3.4")).not_to be_valid
+      expect(Syntrix.check(source, ruby: "4.0")).to be_valid
+    end
+    %W[a\n&&=\sb a\n||=\sb a\n\n&&\sb].each do |source|
+      expect(Syntrix.check(source, ruby: "4.0")).not_to be_valid
+    end
+  end
 end
