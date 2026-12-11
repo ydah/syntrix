@@ -5,6 +5,7 @@ $VERBOSE = nil
 root = ARGV.fetch(0)
 Dir.chdir(root) do
   Dir.glob("**/*.rb").sort.each do |path|
+    $stderr.puts "COMPILING #{path}"
     begin
       RubyVM::InstructionSequence.compile_file(path)
       puts "#{path}\tOK\t"
