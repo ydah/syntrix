@@ -18,6 +18,7 @@ module Syntrix
     KEYWORD_ARGUMENTS = %i[keyword_arguments association associations association_splat].freeze
     NON_SETTER_OPERATORS = %w[== === != <= >=].freeze
     LITERAL_KEYWORDS = %w[keyword__FILE__ keyword__LINE__ keyword__ENCODING__].freeze
+    REGEXP_TOKEN = /\\.|\(\?#(?:\\.|[^)])*\)|\[\^?\]?|\{\d*(?:,\d+)?|./mn
     REDUCTIONS = Ractor.make_shareable({
       reduce_program: [/\Aprogram: \$@ /],
       reduce_def_keyword: ["k_def: keyword_def"],
@@ -1324,11 +1325,33 @@ module Syntrix
     end
 
     def build_regexp(body, options)
+      if oversized_interval?(body)
+        raise RegexpError, "too big number for repeat range: /#{body}/"
+      end
+
       verbose = $VERBOSE
       $VERBOSE = nil
       Regexp.new(body, options)
     ensure
       $VERBOSE = verbose
+    end
+
+    # Onigmo in Ruby 3.3 and 3.4 aborts the process on an empty alternative
+    # before an oversized interval, as in /|{100001}/. Onigmo rejects every
+    # interval number above 100,000, so Syntrix rejects one before Regexp.new.
+    # ponytail: comments in extended mode are scanned like the pattern.
+    def oversized_interval?(body)
+      depth = 0
+      body.b.scan(REGEXP_TOKEN) do |token|
+        if token.start_with?("[")
+          depth += 1
+        elsif token == "]"
+          depth -= 1 if depth.positive?
+        elsif depth.zero? && token.start_with?("{") && token.scan(/\d+/).any? { |number| number.to_i > 100_000 }
+          return true
+        end
+      end
+      false
     end
 
     def append_string(previous, content, location)
