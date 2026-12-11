@@ -42,7 +42,8 @@ module Syntrix
       pattern_checks_rest_variable_duplicates: [3, 3],
       lexer_loses_dot_after_integer_at_eof: [2, 5],
       lexer_treats_numbered_names_as_variables: [3, 2],
-      parser_reserves_numbered_names_in_blocks: [4, 1]
+      parser_reserves_numbered_names_in_blocks: [4, 1],
+      lexer_rejects_invalid_global_names: [3, 3]
     })
     BEFORE = Ractor.make_shareable({
       lexer_rejects_circular_argument_references: [3, 4],

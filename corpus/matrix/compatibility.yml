@@ -421,3 +421,15 @@ forwarding-after-optional-parameter-without-parentheses:
     end
   since: "3.1"
   until:
+global-name-after-zero:
+  source: "p $00"
+  since:
+  until:
+global-name-after-zero-in-symbol:
+  source: ":$00"
+  since: "2.5"
+  until: "3.3"
+back-reference-operator-assignment:
+  source: "$1 ||= 1"
+  since:
+  until:

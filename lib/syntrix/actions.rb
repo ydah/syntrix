@@ -69,6 +69,7 @@ module Syntrix
       reduce_attribute_target: [/\Amlhs_node: primary_value call_op t(?:IDENTIFIER|CONSTANT)\z/],
       reduce_scoped_constant_target: [/\A(?:lhs|mlhs_node): (?:primary_value tCOLON2|tCOLON3) tCONSTANT\z/],
       reduce_number_variable_alias: ["stmt: keyword_alias tGVAR tNTH_REF"],
+      reduce_backref_operator_assignment: [/\A\w+: backref tOP_ASGN /],
       identifier: [IDENTIFIER_RULE, /\Abackref: t(?:NTH|BACK)_REF\z/, /\Akeyword_variable:/],
       reduce_variable_reference: ["var_ref: user_variable"],
       reduce_one_line_pattern: [/\Aexpr: arg (?:keyword_in|tASSOC) @ @ /],
@@ -526,6 +527,7 @@ module Syntrix
     end
 
     def reduce_variable_reference(rule)
+      reject_invalid_global(rule.values.first, "get")
       read_local(rule.values.first)
     end
 
@@ -1462,6 +1464,19 @@ module Syntrix
       default_value(rule)
     end
 
+    def reduce_backref_operator_assignment(rule)
+      target = rule.values.first
+      raise SemanticError.new("Can't set variable #{target.value}", target.location)
+    end
+
+    # Before Ruby 3.3, the lexer accepts names such as $00, and only reading
+    # or assigning one is an error.
+    def reject_invalid_global(node, access)
+      return unless node.is_a?(Node) && node.kind == "tGVAR" && node.value.match?(/\A\$0./m)
+
+      raise SemanticError.new("identifier #{node.value} is not valid to #{access}", node.location)
+    end
+
     def reduce_number_variable_alias(rule)
       raise SemanticError.new("can't make alias for the number variables", rule.locations.last)
     end
@@ -1471,6 +1486,7 @@ module Syntrix
       return target unless target.is_a?(Node)
 
       name = target.value
+      reject_invalid_global(target, "set")
       case target.kind
       when "tIDENTIFIER"
         context = @context.last

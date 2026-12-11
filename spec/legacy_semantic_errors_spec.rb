@@ -101,6 +101,19 @@ RSpec.describe "CRuby semantic errors" do
     expect(Syntrix.check("p 1 \x01", ruby: "3.4").diagnostics.map(&:message)).to eq(["Invalid char '\\x01' in expression"])
   end
 
+  it "rejects global names that start with $0 when read or assigned before Ruby 3.3 and when lexed from Ruby 3.3" do
+    expect(Syntrix.check("p $00", ruby: "3.2").diagnostics.map(&:message)).to eq(["identifier $00 is not valid to get"])
+    expect(Syntrix.check("a, *$0a = 1", ruby: "3.2").diagnostics.map(&:message)).to eq(["identifier $0a is not valid to set"])
+    expect(Syntrix.check(":$00; alias $a $00", ruby: "3.2")).to be_valid
+    expect(Syntrix.check(":$00", ruby: "3.3").diagnostics.map(&:message)).to eq(["`$00' is not allowed as a global variable name"])
+    expect(Syntrix.check("$0 = $0", ruby: "3.4")).to be_valid
+  end
+
+  it "rejects operator assignment to a back reference" do
+    expect(Syntrix.check("$1 ||= 1", ruby: "2.5").diagnostics.map(&:message)).to eq(["Can't set variable $1"])
+    expect(Syntrix.check("$& += f 1", ruby: "4.0").diagnostics.map(&:message)).to eq(["Can't set variable $&"])
+  end
+
   it "reports a backslash at the end of a literal as an unterminated literal" do
     { "p '\\" => "unterminated string meets end of file", "p %w[\\" => "unterminated list meets end of file",
       "p /\\" => "unterminated regexp meets end of file",
