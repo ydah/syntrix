@@ -26,7 +26,10 @@ RSpec.describe Syntrix::NativeBackend do
     "def f(a = a); end" => "circular argument reference - a",
     "def f(a, a); end" => "duplicated argument name",
     "def f(A); end" => "formal argument cannot be a constant",
-    "def f(@a); end" => "formal argument cannot be an instance variable"
+    "def f(@a); end" => "formal argument cannot be an instance variable",
+    "def f(a?:); end" => "formal argument must be local variable",
+    "proc { |a!: 1| }" => "formal argument must be local variable",
+    "def f(A: 1); end" => "formal argument cannot be a constant"
   }.each do |source, message|
     it "reports #{message} for #{source}" do
       result = check(source)

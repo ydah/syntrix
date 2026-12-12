@@ -433,3 +433,11 @@ back-reference-operator-assignment:
   source: "$1 ||= 1"
   since:
   until:
+predicate-keyword-parameter:
+  source: "def f(a?:); end"
+  since:
+  until:
+constant-keyword-parameter:
+  source: "def f(A: 1); end"
+  since:
+  until:

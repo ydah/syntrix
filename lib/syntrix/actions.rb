@@ -686,6 +686,7 @@ module Syntrix
     end
 
     def reduce_parameter_assignment(rule)
+      reject_nonlocal_label(rule.values.first, rule.location) if rule.signature == "f_label: tLABEL"
       name = define_parameter(rule.values.first, rule.location, checked: rule.signature == "f_arg_asgn: f_norm_arg")
       @context.last.current_argument = name
       if rule.signature == "f_label: tLABEL"
@@ -693,6 +694,14 @@ module Syntrix
         lex_state.in_argdef = false
       end
       name
+    end
+
+    def reject_nonlocal_label(name, location)
+      if name.end_with?("?", "!")
+        raise SemanticError.new("formal argument must be local variable", location)
+      elsif name.match?(/\A[[:upper:]]/)
+        raise SemanticError.new("formal argument cannot be a constant", location)
+      end
     end
 
     def reduce_named_rest_parameter(rule)
