@@ -448,6 +448,7 @@ module Syntrix
       if rule.values.size == 1 && rule.values.first.end_with?("?", "!")
         raise SemanticError.new("identifier #{rule.values.first} is not valid to get", rule.location)
       end
+      read_local(Node.new("tIDENTIFIER", rule.values.first, [], rule.location)) if rule.values.size == 1
       Node.new(:association, rule.values.first, rule.values.grep(Node), rule.location)
     end
 
