@@ -208,6 +208,8 @@ module Syntrix
       @midrule_handlers = {}
       @block_passing_calls = {}.compare_by_identity
       @plain_strings = {}
+      @symbols = {}
+      @identifier_kinds = {}
     end
 
     def self.value_operands(signature)
@@ -505,7 +507,7 @@ module Syntrix
     end
 
     def reduce_call_with_block(rule)
-      symbols = rule.signature.split(" ").drop(1)
+      symbols = symbols(rule)
       call = rule.values.first
       if (index = symbols.index { |symbol| ARGUMENT_SYMBOLS.include?(symbol) })
         passes_block = argument_child(rule.values[index], %i[block_pass])
@@ -535,7 +537,7 @@ module Syntrix
 
     def reduce_call(rule)
       value = rule.signature.match?(/\Amethod_call: primary_value (?:call_op2? |tCOLON2 )/) ? reduce_receiver_call(rule) : default_value(rule)
-      symbols = rule.signature.split(" ").drop(1)
+      symbols = symbols(rule)
       arguments = rule.values[symbols.index { |symbol| ARGUMENT_SYMBOLS.include?(symbol) }]
       super_call = symbols.first == "keyword_super"
       if argument_child(arguments, %i[block_pass]) && !(super_call && profile.on?(:super_ignores_block_argument_conflict))
@@ -929,7 +931,7 @@ module Syntrix
     end
 
     def reduce_rescue_clause(rule)
-      body = rule.values[rule.signature.split(" ").drop(1).index { |symbol| symbol.start_with?("compstmt") }]
+      body = rule.values[symbols(rule).index { |symbol| symbol.start_with?("compstmt") }]
       Node.new(:rescue, RescueClause.new(body, rule.values.last), rule.values.grep(Node), rule.location)
     end
 
@@ -938,7 +940,7 @@ module Syntrix
     end
 
     def reduce_body_statement(rule)
-      symbols = rule.signature.split(" ").drop(1)
+      symbols = symbols(rule)
       rescue_clause = rule.values[symbols.index("opt_rescue")]
       ensure_clause = rule.values[symbols.index("opt_ensure")]
       handlers = [rescue_clause, ensure_clause].grep(Node)
@@ -1743,7 +1745,7 @@ module Syntrix
     end
 
     def identifier(rule)
-      kind = rule.signature.split(" ", 2).last
+      kind = @identifier_kinds[rule.signature] ||= rule.signature.split(" ", 2).last
       Node.new(kind, rule.values.first, [], rule.location)
     end
 
@@ -1839,13 +1841,17 @@ module Syntrix
       Node.new(kind, nil, values.grep(Node), location)
     end
 
+    def symbols(rule) = @symbols[rule.signature] ||= rule.signature.split(" ").drop(1).freeze
+
     def default_value(rule)
-      return rule.values.first if rule.values.size <= 1
+      values = rule.values
+      return values.first if values.size <= 1
 
-      children = rule.values.grep(Node)
-      return children.first if children.size <= 1
+      first = values.index { |value| value.is_a?(Node) }
+      return unless first
+      return values[first] if values.rindex { |value| value.is_a?(Node) } == first
 
-      Node.new(:sequence, nil, children, rule.location)
+      Node.new(:sequence, nil, values.grep(Node), rule.location)
     end
   end
 end
