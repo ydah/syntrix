@@ -478,3 +478,15 @@ numbered-parameter-after-method-in-block:
   since: "2.5"
   until: "3.2"
   valid_again: "3.3"
+singleton-literal-after-statement:
+  source: "def ((a; 1)).foo; end"
+  since: "2.5"
+  until: "3.3"
+singleton-literal-after-literal-statement:
+  source: "def ((1; 1)).foo; end"
+  since:
+  until:
+singleton-literal-after-empty-statement:
+  source: "def ((; 1)).foo; end"
+  since: "2.5"
+  until: "3.3"
