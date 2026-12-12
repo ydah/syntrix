@@ -9,7 +9,7 @@ require_relative "node"
 module Syntrix
   class Actions
     Pattern = Struct.new(:names, :alternative)
-    Context = Struct.new(:kind, :saved_argument, :numbered_count, :numbered_location, :nested_numbered_location, :saved_cmdarg, :it_location)
+    Context = Struct.new(:kind, :saved_argument, :numbered_count, :numbered_location, :nested_numbered_location, :saved_cmdarg, :it_location, :leaked_numbered_location)
     ProtectedBody = Data.define(:body, :rescue_clause, :otherwise, :else_given, :ensure_body)
     RescueClause = Data.define(:body, :following)
     IDENTIFIER_RULE = /\A(?:user_variable|nonlocal_var): t(?:IDENTIFIER|FID|GVAR|IVAR|CVAR|CONSTANT)\z/
@@ -1131,7 +1131,9 @@ module Syntrix
       context = @context.pop
       scope.pop
       @current_argument = context.saved_argument if context.kind == :method
+      leak_numbered_parameter if context.kind == :method && profile.on?(:method_leaks_numbered_parameter_to_block)
       if context.kind == :block
+        heal_leaked_numbered_parameter if @context.last.numbered_count.positive?
         @context.last.nested_numbered_location ||= context.numbered_location
       elsif nested_command_stack?
         @lex_state.change_stack(:cmdarg, :pop, 13252)
@@ -1142,6 +1144,29 @@ module Syntrix
     end
 
     def nested_command_stack? = profile.on?(:parser_uses_nested_command_stack)
+
+    # parse.y v3_2_11:2070 saves the numbered parameters of the enclosing
+    # block when a def starts, but restore_defun puts them back into the
+    # method's own local table. The block then keeps its first numbered
+    # parameter as if an outer block had used it.
+    def leak_numbered_parameter
+      block = @context.last
+      return unless block.kind == :block
+
+      block.nested_numbered_location = nil
+      return if outer_numbered_block
+
+      table = local_table_context
+      table.leaked_numbered_location ||= block.numbered_location
+    end
+
+    def heal_leaked_numbered_parameter
+      local_table_context.leaked_numbered_location = nil
+    end
+
+    def local_table_context = @context.reverse_each.find { |frame| frame.kind != :block }
+
+    def outer_numbered_block = @context.reverse_each.drop(1).take_while { |frame| frame.kind == :block }.find(&:numbered_location)
 
     def argument_child(arguments, kinds)
       return unless arguments.is_a?(Node) && arguments.kind == :arguments
@@ -1432,9 +1457,10 @@ module Syntrix
         raise SemanticError.new("ordinary parameter is defined", node.location)
       end
 
-      outer = @context.reverse_each.drop(1).take_while { |frame| frame.kind == :block }.find(&:numbered_location)
-      if (used = outer&.numbered_location || context.nested_numbered_location)
-        block = outer ? "outer" : "inner"
+      outer = outer_numbered_block
+      leaked = local_table_context.leaked_numbered_location
+      if (used = leaked || outer&.numbered_location || context.nested_numbered_location)
+        block = leaked || outer ? "outer" : "inner"
         message = if profile.on?(:parser_rewords_numbered_parameter_errors)
           "numbered parameter is already used in #{block} block\n#{@path}:#{used.start_line}: numbered parameter is already used here"
         else

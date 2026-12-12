@@ -473,3 +473,8 @@ circular-parameter-in-block:
   since: "2.5"
   until: "2.7"
   valid_again: "3.4"
+numbered-parameter-after-method-in-block:
+  source: "proc { _1; def f; end; _1 }"
+  since: "2.5"
+  until: "3.2"
+  valid_again: "3.3"

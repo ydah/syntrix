@@ -91,6 +91,20 @@ RSpec.describe "CRuby semantic errors" do
       .to eq(["numbered parameter is already used in outer block\na.rb:1: numbered parameter is already used here"])
   end
 
+  it "keeps a block's numbered parameter as an outer one after a method in Ruby 3.2" do
+    {
+      "proc { _1; def f; end; _1 }" => false,
+      "proc { proc { _1; def f; end }; _1 }" => false,
+      "proc { _1; def f; end }; proc { _1 }" => false,
+      "proc { _1; def f; end; proc { 1 }; _1 }" => true,
+      "proc { proc { _1 }; def f; end; _1 }" => true,
+      "def m; proc { _1; def f; end }; end; proc { _1 }" => true
+    }.each do |source, valid|
+      expect(Syntrix.check(source, ruby: "3.2").valid?).to be(valid), source
+    end
+    expect(Syntrix.check("proc { _1; def f; end; _1 }", ruby: "3.3")).to be_valid
+  end
+
   it "words variable name errors as CRuby does, quoting with single quotes from Ruby 3.4" do
     expect(Syntrix.check("p @1", ruby: "3.3").diagnostics.map(&:message)).to eq(["`@1' is not allowed as an instance variable name"])
     expect(Syntrix.check("p @@", ruby: "3.4").diagnostics.map(&:message))
