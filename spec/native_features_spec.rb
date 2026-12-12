@@ -31,7 +31,8 @@ RSpec.describe Syntrix::NativeFeatures do
     anonymous_block_parameter: ["def f(&); g(&); end", "&"],
     anonymous_rest_forwarding: ["def f(*); g(*); end", "*"],
     anonymous_keyword_forwarding: ["def f(**); g(**); end", "**"],
-    conditional_exit_value: ["def f; [(if guard; 1; else; return; end)]; end", "return"]
+    conditional_exit_value: ["def f; [(if guard; 1; else; return; end)]; end", "return"],
+    leading_logical_operator: ["a\n  || b", "||"]
   }.each do |feature, (source, location)|
     it "locates #{feature} in #{source.inspect}" do
       hits = collect(source).select { |hit| hit.rule.feature == feature }
@@ -51,7 +52,8 @@ RSpec.describe Syntrix::NativeFeatures do
     no_keywords_parameter: "def f(**kwargs); end", anonymous_block_parameter: "def f(&blk); g(&blk); end",
     anonymous_rest_forwarding: "def f(*xs); g(*xs); end",
     anonymous_keyword_forwarding: "def f(**kw); g(**kw); end",
-    conditional_exit_value: "def f; if guard; return; end; end"
+    conditional_exit_value: "def f; if guard; return; end; end",
+    leading_logical_operator: "a ||\n  b"
   }.each do |feature, source|
     it "does not report #{feature} in #{source.inspect}" do
       expect(collect(source).map { |hit| hit.rule.feature }).not_to include(feature)

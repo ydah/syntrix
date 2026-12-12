@@ -37,6 +37,9 @@ module Syntrix
       "arg_splat: tSTAR" => [[:anonymous_rest_forwarding, 0]],
       "assoc: tDSTAR" => [[:anonymous_keyword_forwarding, 0]]
     })
+    LOGICAL_OPERATORS = Ractor.make_shareable([
+      "arg: arg tANDOP arg", "arg: arg tOROP arg", "expr: expr keyword_and expr", "expr: expr keyword_or expr"
+    ])
 
     Block = Struct.new(:implicit, :reads)
     attr_writer :scope
@@ -70,6 +73,10 @@ module Syntrix
       if @active.key?(:comment_in_method_chain) && ["call_op: '.'", "call_op: tANDDOT"].include?(rule.signature)
         report(:comment_in_method_chain, rule.location) if follows_comment?(rule.location)
       end
+      if @active.key?(:leading_logical_operator) && LOGICAL_OPERATORS.include?(rule.signature)
+        operator = rule.locations[1]
+        report(:leading_logical_operator, operator) if line_start?(operator)
+      end
     end
 
     def active? = !@active.empty?
@@ -99,6 +106,12 @@ module Syntrix
       elsif rule.signature.start_with?("stmt: stmt modifier_rescue ") && @multiple_assignments.delete(rule.locations.first)
         report(:multi_assignment_rescue, rule.locations[1])
       end
+    end
+
+    def line_start?(location)
+      offset = location.start_offset
+      newline = location.source.bytes.rindex("\n", offset - 1) if offset.positive?
+      newline && location.source.bytes.byteslice(newline + 1...offset).match?(/\A[ \t]*\z/n)
     end
 
     def follows_comment?(location)

@@ -26,7 +26,8 @@ module Syntrix
       [:anonymous_keyword_forwarding, "3.2", "anonymous keyword argument forwarding (**)", :error],
       [:numbered_parameters, "2.7", "numbered block parameters", :warning],
       [:implicit_it, "3.4", "the implicit it block parameter", :warning],
-      [:conditional_exit_value, "2.6", "a control-flow exit in a conditional value", :error]
+      [:conditional_exit_value, "2.6", "a control-flow exit in a conditional value", :error],
+      [:leading_logical_operator, "4.0", "a logical operator at the start of a line", :error]
     ].map { |definition| Rule.new(*definition) })
 
     def self.explanation(hits, rejected)
