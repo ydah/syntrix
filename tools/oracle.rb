@@ -8,7 +8,7 @@ Dir.chdir(root) do
     begin
       RubyVM::InstructionSequence.compile_file(path)
       puts "#{path}\tOK\t"
-    rescue SyntaxError => error
+    rescue SyntaxError, EncodingError => error
       message = error.message.lines.first.to_s.strip.tr("\t", " ")
       puts "#{path}\tNG\t#{message}"
     end

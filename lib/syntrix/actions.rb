@@ -1448,7 +1448,9 @@ module Syntrix
         if context.kind == :block && context.numbered_count.positive? && profile.numbered_parameter?(name)
           raise SemanticError.new("Can't assign to numbered parameter #{name}", target.location)
         end
-        reserve_numbered_name(name, target.location) unless scope.defined?(name)
+        if !scope.defined?(name) || (context.kind == :block && profile.on?(:parser_reserves_numbered_names_in_blocks))
+          reserve_numbered_name(name, target.location)
+        end
         scope.declare(name)
         read_local(target) if rule.signature.start_with?("var_lhs:")
       when "tNTH_REF", "tBACK_REF" then raise SemanticError.new("Can't set variable #{name}", target.location)
