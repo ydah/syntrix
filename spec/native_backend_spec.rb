@@ -72,6 +72,18 @@ RSpec.describe Syntrix::NativeBackend do
     expect(Ractor.shareable?(actual)).to be(true)
   end
 
+  it "reads encoding comments the way parse.y does" do
+    unknown = ["unknown encoding name: bogus"]
+    {
+      "# coding: bogus" => unknown, "# coding = bogus" => unknown, "# vim: set fileencoding=bogus :" => unknown,
+      "# -*- mode: ruby; coding: bogus -*-" => unknown, "#!ruby\n# coding: bogus" => unknown,
+      "# coding: utf-16le" => ["UTF-16LE is not ASCII compatible"],
+      "# coding=bogus" => [], "#!ruby coding:bogus" => [], "p 1 # coding: bogus" => [], "\n# coding: bogus" => []
+    }.each do |source, messages|
+      expect(check(source).diagnostics.map(&:message)).to eq(messages), source
+    end
+  end
+
   it "reports incompatible encodings in a continued heredoc" do
     euc = "あ".encode(Encoding::EUC_JP).b
     source = "# coding: euc-jp\ns = <<-EOF\n".b + euc + " \\\n\\u3042\nEOF\n"

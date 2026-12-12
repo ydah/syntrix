@@ -15,6 +15,7 @@ module Syntrix
     IDENTIFIER = /\G[A-Za-z_\x80-\xff][A-Za-z_0-9\x80-\xff]*/n
     DIGITS = /\G[0-9]+/n
     WHITESPACE = [9, 10, 11, 12, 13, 32].freeze
+    MAGIC_SEPARATORS = [34, 39, 58, 59].freeze
     CLOSING_DELIMITER_LINES = { 41 => 10321, 93 => 10328, 125 => 10337 }.freeze
     GLOBAL_PUNCTUATION = %q[~*$?!@/\;,.=:<>"].bytes.freeze
 
@@ -301,20 +302,130 @@ module Syntrix
 
     def comment(start)
       finish = @bytes.index("\n", @offset) || @bytes.bytesize
-      line = @source.line(start)
-      if line == 1 || (line == 2 && @bytes.start_with?("#!"))
-        if (match = /(?:coding|encoding)\s*[:=]\s*([\w-]+)/in.match(@bytes.byteslice(start...finish)))
-          name = match[1].sub(/-(?:unix|dos|mac)\z/i, "")
-          begin
-            encoding = Encoding.find(name)
-          rescue ArgumentError
-            syntax("unknown encoding name: #{name}", start, finish)
-          end
-          syntax("#{name} is not ASCII compatible", start, finish) unless encoding.ascii_compatible?
-          @source.encoding = encoding
-        end
+      if comment_at_top?(start)
+        text = @bytes.byteslice(start + 1..finish)
+        name = file_encoding_name(text) unless magic_comment(text, start, finish)
+        set_source_encoding(name, start, finish) if name
       end
       @offset = finish
+    end
+
+    # parse.y v4_0_10:9361 comment_at_top
+    def comment_at_top?(start)
+      line_begin = (@bytes.rindex("\n", start - 1) || -1) + 1 if start.positive?
+      @source.line(start) == (@bytes.start_with?("#!") ? 2 : 1) &&
+        (!line_begin || @bytes.byteslice(line_begin...start).match?(/\A[ \t\f\v\r]*\z/n))
+    end
+
+    # parse.y v4_0_10:9541 parser_magic_comment reads `name: value` pairs,
+    # inside `-*-` markers or as the whole comment, and reports whether the
+    # comment had that form. Only a comment at the top can set the encoding,
+    # so Syntrix reads magic comments there alone.
+    def magic_comment(text, start, finish)
+      return false if text.bytesize <= 7
+
+      position = 0
+      limit = text.bytesize
+      indicator = false
+      if (marker = text.index("-*-"))
+        limit = text.index("-*-", marker + 3) or return false
+        position = marker + 3
+        indicator = true
+      end
+      while position < limit
+        position += 1 while position < limit && (MAGIC_SEPARATORS.include?(text.getbyte(position)) || space?(text.getbyte(position)))
+        name_start = position
+        position += 1 while position < limit && !MAGIC_SEPARATORS.include?(text.getbyte(position)) && !space?(text.getbyte(position))
+        name_end = position
+        position += 1 while position < limit && space?(text.getbyte(position))
+        break if position >= limit
+        unless text.getbyte(position) == 58
+          return false unless indicator
+
+          next
+        end
+
+        position += 1
+        position += 1 while position < limit && space?(text.getbyte(position))
+        break if position >= limit
+
+        if text.getbyte(position) == 34
+          value_start = position += 1
+          while position < limit && text.getbyte(position) != 34
+            position += 1 if text.getbyte(position) == 92
+            position += 1
+          end
+          value_end = position
+          position += 1 if position < limit
+        else
+          value_start = position
+          position += 1 while position < limit && ![34, 59].include?(text.getbyte(position)) && !space?(text.getbyte(position))
+          value_end = position
+        end
+        if indicator
+          position += 1 while position < limit && (text.getbyte(position) == 59 || space?(text.getbyte(position)))
+        else
+          position += 1 while position < limit && space?(text.getbyte(position))
+          return false if position < limit
+        end
+
+        name = text.byteslice(name_start...name_end).tr("-", "_")
+        if %w[coding encoding].any? { |key| key.casecmp?(name) }
+          set_source_encoding(text.byteslice(value_start...value_end), start, finish)
+        end
+      end
+      true
+    end
+
+    # parse.y v4_0_10:9634 set_file_encoding finds `coding` followed by `:` or
+    # `=` anywhere in a comment that is not a magic comment.
+    def file_encoding_name(text)
+      position = 0
+      separator = false
+      loop do
+        return if text.bytesize - position <= 6
+
+        case text.getbyte(position + 6)
+        when 67, 99 then position += 6
+        when 79, 111 then position += 5
+        when 68, 100 then position += 4
+        when 73, 105 then position += 3
+        when 78, 110 then position += 2
+        when 71, 103 then position += 1
+        else
+          separator = [58, 61].include?(text.getbyte(position + 6))
+          position += 6
+          if separator || space?(text.getbyte(position))
+            break if text.byteslice(position - 6, 6).casecmp?("coding")
+
+            separator = false
+          end
+        end
+      end
+      loop do
+        loop do
+          position += 1
+          return if position >= text.bytesize
+          break unless space?(text.getbyte(position))
+        end
+        break if separator
+        return unless [58, 61].include?(text.getbyte(position))
+
+        separator = true
+        position += 1
+      end
+      text.byteslice(position..)[/\A[-\w]*/n]
+    end
+
+    def set_source_encoding(value, start, finish)
+      name = value.sub(/-(?:unix|dos|mac)\z/i, "")
+      begin
+        encoding = Encoding.find(name)
+      rescue ArgumentError
+        syntax("unknown encoding name: #{name}", start, finish)
+      end
+      syntax("#{encoding.name} is not ASCII compatible", start, finish) unless encoding.ascii_compatible?
+      @source.encoding = encoding
     end
 
     def line_start?(offset) = offset.zero? || @bytes.getbyte(offset - 1) == 10
