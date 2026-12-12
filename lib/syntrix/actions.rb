@@ -20,6 +20,7 @@ module Syntrix
     LITERAL_KEYWORDS = %w[keyword__FILE__ keyword__LINE__ keyword__ENCODING__].freeze
     REGEXP_TOKEN = /\\u\{[^}]*\}?|\\.|\(\?#(?:\\.|[^)])*\)|\[\^?\]?|\{\d*(?:,\d+)?|./mn
     EXTENDED_REGEXP_TOKEN = /#[^\n]*|#{REGEXP_TOKEN}/mn
+    REGEXP_COMMENT = /\(\?#(?:\\.|[^)])*\)/n
     REDUCTIONS = Ractor.make_shareable({
       reduce_program: [/\Aprogram: \$@ /],
       reduce_def_keyword: ["k_def: keyword_def"],
@@ -1545,6 +1546,18 @@ module Syntrix
       if oversized_interval?(body, options.anybits?(Regexp::EXTENDED))
         raise RegexpError, "too big number for repeat range: /#{body}/"
       end
+      names = commented_group_names(body)
+      unless names.empty?
+        unless profile.on?(:regexp_drops_comment_in_group_name)
+          name = body.b.byteslice(names.first.first..)
+          name = name.gsub(REGEXP_COMMENT, "(?#)") if profile.on?(:regexp_empties_comment_in_group_name)
+          raise RegexpError, "invalid group name <#{name}>: /#{body}/"
+        end
+
+        body = names.reverse.reduce(body.b) do |source, (start, length)|
+          source.byteslice(0, start) + source.byteslice(start, length).gsub(REGEXP_COMMENT, "") + source.byteslice(start + length..)
+        end.force_encoding(body.encoding)
+      end
 
       verbose = $VERBOSE
       $VERBOSE = nil
@@ -1570,6 +1583,28 @@ module Syntrix
         end
       end
       false
+    end
+
+    # Ruby 3.2 drops regexp comments before Onigmo reads a group name. Other
+    # versions reject a name that holds a comment, and read it to the end of
+    # the pattern; from 3.3 the comments in it are emptied first.
+    def commented_group_names(body)
+      depth = 0
+      offset = 0
+      names = []
+      body.b.scan(REGEXP_TOKEN) do |token|
+        start = offset
+        offset += token.bytesize
+        if token.start_with?("[")
+          depth += 1
+        elsif token == "]"
+          depth -= 1 if depth.positive?
+        elsif depth.zero? && (opener = body.b.byteslice(start, 4)[/\A(?:\(\?<(?![=!])|\(\?'|\\[kg][<'])/])
+          name = body.b.byteslice(start + opener.bytesize..)[/\A[^>']*/]
+          names << [start + opener.bytesize, name.bytesize] if name.include?("(?#")
+        end
+      end
+      names
     end
 
     def append_string(previous, content, location)
