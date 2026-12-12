@@ -460,3 +460,11 @@ jump-with-command-block-as-value:
   source: "x = (return a b do end)"
   since: "2.5"
   until: "3.4"
+ordinary-parameter-with-shorthand-numbered-parameter:
+  source: "proc { |x| {_1:} }"
+  since:
+  until:
+it-shorthand-after-numbered-parameter:
+  source: "proc { _1; {it:} }"
+  since: "3.1"
+  until: "3.4"
