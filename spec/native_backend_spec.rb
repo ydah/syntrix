@@ -34,6 +34,12 @@ RSpec.describe Syntrix::NativeBackend do
     end
   end
 
+  it "rejects an oversized regexp interval without letting Onigmo abort the process" do
+    expect(check("/|{100001}/").diagnostics.map(&:message)).to eq(["too big number for repeat range: /|{100001}/"])
+    expect(check("/a{1,100001/").diagnostics.map(&:message)).to eq(["too big number for repeat range: /a{1,100001/"])
+    expect(check("/a{100000}/; /[]{100001}]/; /\\{100001}/")).to be_valid
+  end
+
   it "compiles regexps without printing Ruby's warnings about them" do
     expect { expect(check("p /a**/; p /[aa]/")).to be_valid }.not_to output.to_stderr
   end
