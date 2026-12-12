@@ -519,3 +519,11 @@ regexp-comment-in-group-name:
   source: '/(?<a(?#c)b>x)/'
   since: "3.2"
   until: "3.3"
+dynamic-regexp-with-short-unicode-escape:
+  source: '/\u#{s}/'
+  since:
+  until:
+dynamic-regexp-with-unmatched-parenthesis:
+  source: '/(#{s}/'
+  since: "2.5"
+  until:
