@@ -100,6 +100,33 @@ RSpec.describe "CRuby semantic errors" do
     expect(Syntrix.check("def ((1; a)).foo; end", ruby: "3.3")).to be_valid
   end
 
+  it "leaves compile errors in a branch a static condition never takes from Ruby 3.3" do
+    retry_in_block = "begin; rescue; f { retry }; end"
+    {
+      "if false; #{retry_in_block}; end" => %w[3.3 3.4 4.0],
+      "if 1; else; #{retry_in_block}; end" => %w[3.3 3.4 4.0],
+      "(#{retry_in_block}) unless a || true" => %w[3.3 3.4 4.0],
+      "(1; false) ? (#{retry_in_block}) : 1" => %w[3.3 3.4 4.0],
+      "if (nil); #{retry_in_block}; end" => %w[3.4 4.0],
+      "if ((nil)); #{retry_in_block}; end" => [],
+      "if a && true; #{retry_in_block}; end" => [],
+      "if false; f { yield }; end" => []
+    }.each do |source, valid_versions|
+      %w[3.2 3.3 3.4 4.0].each do |version|
+        expect(Syntrix.check(source, ruby: version).valid?).to be(valid_versions.include?(version)), "#{source} on #{version}"
+      end
+    end
+  end
+
+  it "reads a range in a singleton receiver as an expression" do
+    %w[2.7 3.3 3.4 4.0].each do |version|
+      expect(Syntrix.check("def (1..).foo; end", ruby: version)).to be_valid, version
+      expect(Syntrix.check("def (..1).foo; end", ruby: version)).to be_valid, version
+    end
+    expect(Syntrix.check("def (1...).foo(...); bar(...); end", ruby: "3.3")).not_to be_valid
+    expect(Syntrix.check("def (1...).foo(...); bar(...); end", ruby: "3.4")).to be_valid
+  end
+
   it "drops leading literal statements of a singleton receiver before Ruby 3.3" do
     { "1; 1" => false, "nil; self; 1" => false, "1; 1; a" => true, "[]; 1" => true, "%w[a]; 1" => true,
       "\"\#{a}\"; 1" => true, ":a; \"b\"" => false, "; 1" => true }.each do |statements, valid|
