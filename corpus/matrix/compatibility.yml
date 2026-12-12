@@ -414,3 +414,10 @@ rescue-exit-values-with-empty-else:
   source: "x = begin return; rescue; return; else end"
   since: "2.5"
   until:
+forwarding-after-optional-parameter-without-parentheses:
+  source: |
+    def foo b = 1, ...
+      bar(...)
+    end
+  since: "3.1"
+  until:
