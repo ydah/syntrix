@@ -111,9 +111,10 @@ module Syntrix
       reduce_hash_literal: [/\Aprimary: tLBRACE /],
       reduce_statements: ["stmts: stmts terms stmt_or_begin"],
       reduce_literal: [/\Asimple_numeric:/, /\Aprimary: tLBRACK /, /\Aprimary: (?:strings|xstring|words|qwords|symbols|qsymbols)\z/],
-      reduce_singleton: [/\Asingleton: '\(' /, "singleton: value_expr_singleton_expr"],
+      reduce_singleton: [/\Asingleton(?:_expr)?: '\(' /, "singleton: value_expr_singleton_expr"],
       reduce_logical_operator: ["arg: arg tANDOP arg", "arg: arg tOROP arg"],
       reduce_binary_operator: [/\Aarg: arg \S+ arg\z/],
+      reduce_open_range: [/\A(?:arg|range_expr_arg): (?:arg tDOT[23]|tBDOT[23] arg)\z/],
       reduce_logical_keyword: ["expr: expr keyword_and expr", "expr: expr keyword_or expr"],
       reduce_embedded_expression: [/\Astring_content: tSTRING_DBEG/],
       reduce_embedded_variable: [/\Astring_content: tSTRING_DVAR/],
@@ -159,7 +160,7 @@ module Syntrix
       midrule_begin: [/\Aprimary: k_begin/],
       midrule_begin_block: [/\Astmt_or_begin: keyword_BEGIN\b/],
       midrule_parenthesized_argument: [/\Aprimary: tLPAREN_ARG/],
-      midrule_singleton_expression: [/\Asingleton: '\('/],
+      midrule_singleton_expression: [/\Asingleton(?:_expr)?: '\('/],
       midrule_singleton_class: [/\Aprimary: k_class tLSHFT/],
       midrule_class_or_module: [/\Aprimary: k_(class|module)/],
       midrule_block_body: [/\A(?:brace_body|do_body):/],
@@ -793,7 +794,9 @@ module Syntrix
     end
 
     def reduce_singleton(rule)
-      expression = rule.values[rule.signature.start_with?("singleton: '('") ? 2 : 0]
+      parenthesized = rule.signature.match?(/\Asingleton(?:_expr)?: '\('/)
+      lex_state.in_argdef = true if parenthesized && profile.on?(:singleton_clears_argument_definition)
+      expression = rule.values[parenthesized ? 2 : 0]
       if profile.on?(:singleton_checks_last_expression)
         expression = expression.children.last while statements?(expression)
       else
@@ -821,6 +824,10 @@ module Syntrix
     def reduce_binary_operator(rule)
       check_value(rule.values.first)
       check_value(rule.values.last)
+      node(:operator, rule)
+    end
+
+    def reduce_open_range(rule)
       node(:operator, rule)
     end
 
@@ -1014,6 +1021,7 @@ module Syntrix
 
     def midrule_singleton_expression(rule)
       lex_state.state!(LexState::EXPR_BEG, rule.line)
+      lex_state.in_argdef = false if profile.on?(:singleton_clears_argument_definition)
     end
 
     def midrule_singleton_class(rule)

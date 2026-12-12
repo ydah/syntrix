@@ -100,6 +100,15 @@ RSpec.describe "CRuby semantic errors" do
     expect(Syntrix.check("def ((1; a)).foo; end", ruby: "3.3")).to be_valid
   end
 
+  it "reads a range in a singleton receiver as an expression" do
+    %w[2.7 3.3 3.4 4.0].each do |version|
+      expect(Syntrix.check("def (1..).foo; end", ruby: version)).to be_valid, version
+      expect(Syntrix.check("def (..1).foo; end", ruby: version)).to be_valid, version
+    end
+    expect(Syntrix.check("def (1...).foo(...); bar(...); end", ruby: "3.3")).not_to be_valid
+    expect(Syntrix.check("def (1...).foo(...); bar(...); end", ruby: "3.4")).to be_valid
+  end
+
   it "drops leading literal statements of a singleton receiver before Ruby 3.3" do
     { "1; 1" => false, "nil; self; 1" => false, "1; 1; a" => true, "[]; 1" => true, "%w[a]; 1" => true,
       "\"\#{a}\"; 1" => true, ":a; \"b\"" => false, "; 1" => true }.each do |statements, valid|

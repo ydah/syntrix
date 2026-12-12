@@ -490,3 +490,12 @@ singleton-literal-after-empty-statement:
   source: "def ((; 1)).foo; end"
   since: "2.5"
   until: "3.3"
+endless-range-singleton-receiver:
+  source: "def (1..).foo; end"
+  since: "2.6"
+  until:
+endless-range-singleton-receiver-with-forwarding:
+  source: "def (1...).foo(...); bar(...); end"
+  since: "2.7"
+  until: "3.1"
+  valid_again: "3.4"
