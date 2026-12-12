@@ -452,3 +452,11 @@ leading-logical-operators:
     end
   since: "4.0"
   until:
+lambda-default-with-interpolated-do-block:
+  source: '-> a = "#{foo do end}" do end'
+  since: "3.4"
+  until:
+jump-with-command-block-as-value:
+  source: "x = (return a b do end)"
+  since: "2.5"
+  until: "3.4"

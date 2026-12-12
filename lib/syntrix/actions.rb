@@ -505,6 +505,13 @@ module Syntrix
       end
       raise SemanticError.new("both block arg and actual block given", rule.locations.last) if passes_block
 
+      # parse.y v3_4_13:12925 command_add_block gives the block to the
+      # argument of return, break, or next, which stays a void value.
+      if call.is_a?(Node) && %i[return break next].include?(call.kind) &&
+         profile.on?(:command_block_attaches_to_jump_argument)
+        return Node.new(call.kind, call.value, rule.values.grep(Node), rule.location)
+      end
+
       default_value(rule)
     end
 
@@ -813,6 +820,7 @@ module Syntrix
       lex_state.change_stack(:cond, :pop, 5318)
       lex_state.change_stack(:cmdarg, :pop, 5319)
       lex_state.state!(rule.values[3], 5321)
+      lex_state.lpar_beg = rule.values[4] if profile.on?(:interpolation_preserves_lambda_parenthesis)
       node(:interpolation, rule)
     end
 
@@ -1049,6 +1057,12 @@ module Syntrix
         state = lex_state.state
         lex_state.state!(LexState::EXPR_BEG, 5306)
         state
+      when 4
+        if profile.on?(:interpolation_preserves_lambda_parenthesis)
+          previous = lex_state.lpar_beg
+          lex_state.lpar_beg = -1
+          previous
+        end
       end
     end
 
