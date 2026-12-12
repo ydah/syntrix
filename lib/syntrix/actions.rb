@@ -18,7 +18,8 @@ module Syntrix
     KEYWORD_ARGUMENTS = %i[keyword_arguments association associations association_splat].freeze
     NON_SETTER_OPERATORS = %w[== === != <= >=].freeze
     LITERAL_KEYWORDS = %w[keyword__FILE__ keyword__LINE__ keyword__ENCODING__].freeze
-    REGEXP_TOKEN = /\\.|\(\?#(?:\\.|[^)])*\)|\[\^?\]?|\{\d*(?:,\d+)?|./mn
+    REGEXP_TOKEN = /\\u\{[^}]*\}?|\\.|\(\?#(?:\\.|[^)])*\)|\[\^?\]?|\{\d*(?:,\d+)?|./mn
+    EXTENDED_REGEXP_TOKEN = /#[^\n]*|#{REGEXP_TOKEN}/mn
     REDUCTIONS = Ractor.make_shareable({
       reduce_program: [/\Aprogram: \$@ /],
       reduce_def_keyword: ["k_def: keyword_def"],
@@ -104,6 +105,8 @@ module Syntrix
       reduce_block_parameter_definition: [/\Ablock_param_def:/],
       reduce_empty_regexp_contents: ["regexp_contents: "],
       reduce_regexp_contents: ["regexp_contents: regexp_contents string_content"],
+      reduce_plain_string: ["string1: tSTRING_BEG string_contents tSTRING_END"],
+      reduce_string_concatenation: ["string: string string1"],
       compile_regexp: ["regexp: tREGEXP_BEG regexp_contents tREGEXP_END"],
       reduce_match_operator: ["arg: arg tMATCH arg"],
       reduce_value_expression: [/\A(?:primary_value|expr_value|arg_value|arg_rhs): \w+\z/],
@@ -111,9 +114,11 @@ module Syntrix
       reduce_hash_literal: [/\Aprimary: tLBRACE /],
       reduce_statements: ["stmts: stmts terms stmt_or_begin"],
       reduce_literal: [/\Asimple_numeric:/, /\Aprimary: tLBRACK /, /\Aprimary: (?:strings|xstring|words|qwords|symbols|qsymbols)\z/],
-      reduce_singleton: [/\Asingleton: '\(' /, "singleton: value_expr_singleton_expr"],
+      reduce_singleton: [/\Asingleton(?:_expr)?: '\(' /, "singleton: value_expr_singleton_expr"],
       reduce_logical_operator: ["arg: arg tANDOP arg", "arg: arg tOROP arg"],
       reduce_binary_operator: [/\Aarg: arg \S+ arg\z/],
+      reduce_range: [/\A(?:arg|range_expr_arg): (?:arg tDOT[23]|tBDOT[23] arg)\z/, /\Arange_expr_arg: arg tDOT[23] arg\z/],
+      reduce_negation: [/\A(?:arg|expr|endless_arg|endless_command): (?:'!'|keyword_not) /, /\Aprimary: keyword_not '\(' /],
       reduce_logical_keyword: ["expr: expr keyword_and expr", "expr: expr keyword_or expr"],
       reduce_embedded_expression: [/\Astring_content: tSTRING_DBEG/],
       reduce_embedded_variable: [/\Astring_content: tSTRING_DVAR/],
@@ -159,7 +164,7 @@ module Syntrix
       midrule_begin: [/\Aprimary: k_begin/],
       midrule_begin_block: [/\Astmt_or_begin: keyword_BEGIN\b/],
       midrule_parenthesized_argument: [/\Aprimary: tLPAREN_ARG/],
-      midrule_singleton_expression: [/\Asingleton: '\('/],
+      midrule_singleton_expression: [/\Asingleton(?:_expr)?: '\('/],
       midrule_singleton_class: [/\Aprimary: k_class tLSHFT/],
       midrule_class_or_module: [/\Aprimary: k_(class|module)/],
       midrule_block_body: [/\A(?:brace_body|do_body):/],
@@ -199,6 +204,7 @@ module Syntrix
       @value_operands = {}
       @midrule_handlers = {}
       @block_passing_calls = {}.compare_by_identity
+      @plain_strings = {}
     end
 
     def self.value_operands(signature)
@@ -793,7 +799,9 @@ module Syntrix
     end
 
     def reduce_singleton(rule)
-      expression = rule.values[rule.signature.start_with?("singleton: '('") ? 2 : 0]
+      parenthesized = rule.signature.match?(/\Asingleton(?:_expr)?: '\('/)
+      lex_state.in_argdef = true if parenthesized && profile.on?(:singleton_clears_argument_definition)
+      expression = rule.values[parenthesized ? 2 : 0]
       if profile.on?(:singleton_checks_last_expression)
         expression = expression.children.last while statements?(expression)
       else
@@ -824,6 +832,14 @@ module Syntrix
       node(:operator, rule)
     end
 
+    def reduce_range(rule)
+      node(:operator, rule)
+    end
+
+    def reduce_negation(rule)
+      node(:operator, rule)
+    end
+
     def reduce_logical_keyword(rule)
       check_value(rule.values.first)
       Node.new(:short_circuit, rule.values.first, rule.values.grep(Node), rule.location)
@@ -839,6 +855,21 @@ module Syntrix
 
     def reduce_embedded_variable(rule)
       node(:interpolation, rule)
+    end
+
+    def reduce_plain_string(rule)
+      contents = rule.values[1]
+      @plain_strings[[rule.location.start_offset, rule.location.end_offset]] = contents || "" unless contents.is_a?(Node)
+      default_value(rule)
+    end
+
+    def reduce_string_concatenation(rule)
+      left, right = rule.locations.map { |location| @plain_strings[[location.start_offset, location.end_offset]] }
+      if left && right
+        joined = append_string(left.dup, right, rule.location) rescue nil
+        @plain_strings[[rule.location.start_offset, rule.location.end_offset]] = joined if joined
+      end
+      default_value(rule)
     end
 
     def reduce_string_contents(rule)
@@ -922,7 +953,9 @@ module Syntrix
     end
 
     def reduce_conditional(rule)
-      Node.new(:conditional, rule.values[3, 2], rule.values.grep(Node), rule.location)
+      branches = rule.values[3, 2]
+      branches = branches.reverse if rule.signature.start_with?("primary: k_unless")
+      conditional(rule, 1, *branches, rule.values[3, 2])
     end
 
     def reduce_else_clause(rule)
@@ -930,11 +963,89 @@ module Syntrix
     end
 
     def reduce_conditional_modifier(rule)
-      Node.new(:conditional, [rule.values.first, nil], rule.values.grep(Node), rule.location)
+      branches = [rule.values.first, nil]
+      branches = branches.reverse if rule.signature.include?("modifier_unless")
+      conditional(rule, 2, *branches, [rule.values.first, nil])
     end
 
     def reduce_ternary(rule)
-      Node.new(:conditional, rule.values.values_at(2, -1), rule.values.grep(Node), rule.location)
+      conditional(rule, 0, *rule.values.values_at(2, -1), rule.values.values_at(2, -1))
+    end
+
+    # compile.c from v3_3_0 compile_if leaves out a branch that a static
+    # condition never takes, so compile errors inside it go unreported.
+    def conditional(rule, index, taken, untaken, branches)
+      children = rule.values.grep(Node)
+      if profile.on?(:compile_skips_static_branches) && !(truth = branch_condition(rule.values[index], rule.locations[index])).nil?
+        dead = truth ? untaken : taken
+        children = children.map { |child| child.equal?(dead) ? Node.new(:dead_branch, nil, [child], child.location) : child }
+      end
+      Node.new(:conditional, branches, children, rule.location)
+    end
+
+    # Parentheses make a NODE_BLOCK, which only a single putobject makes
+    # static. compile_if from v3_4_0 unwraps the outermost one.
+    def branch_condition(node, location)
+      return unless node.is_a?(Node)
+
+      depth = location.source.bytes.byteslice(location.start_offset...node.location.start_offset).count("(")
+      depth -= 1 if depth.positive? && profile.on?(:compile_unwraps_parenthesized_condition)
+      depth.zero? ? static_condition(node) : static_statements(node)
+    end
+
+    # compile_branch_condition jumps without a test for these literals, and
+    # for any condition that compiles to a single putobject.
+    def static_condition(node)
+      return unless node.is_a?(Node)
+
+      text = node.location.source.bytes.byteslice(node.location.start_offset, 2)
+      case node.kind
+      when "keyword_true", "keyword__FILE__", "keyword__LINE__", "keyword__ENCODING__" then true
+      when "keyword_false", "keyword_nil" then false
+      when :symbol then true if node.children.empty?
+      when :literal then true unless node.value == :hash || text.match?(/\A(?:`|%x|\[\*)/)
+      when :block then true if text == "->"
+      when :short_circuit then static_logical(node)
+      when :sequence then static_statements(node) if node.value == :statements
+      end
+    end
+
+    def static_logical(node)
+      return unless node.children.size == 2
+
+      left, right = node.children.map { |child| static_condition(child) }
+      source = node.location.source.bytes
+      operator = source.byteslice(node.children.first.location.end_offset...node.children.last.location.start_offset)
+      if operator.match?(/&&|\band\b/)
+        return false if left == false || right == false
+        true if left && right
+      else
+        return true if left || right
+        false if left == false && right == false
+      end
+    end
+
+    def static_statements(node)
+      *popped, last = flatten_statements(node)
+      return unless popped.all? { |statement| silent_statement?(statement) }
+
+      case last.kind
+      when "keyword_true", "keyword__LINE__", "keyword__ENCODING__" then true
+      when "keyword_false" then false
+      when :symbol then true if last.children.empty?
+      when :literal then true if last.location.source.bytes.byteslice(last.location.start_offset, 1).match?(/\A[-\d]/)
+      when :sequence then static_statements(last) if last.value == :statements
+      end
+    end
+
+    def flatten_statements(node) = statements?(node) ? node.children.flat_map { |child| flatten_statements(child) } : [node]
+
+    def silent_statement?(node)
+      return false unless node.is_a?(Node)
+
+      droppable_literal?(node) || node.kind == "keyword_self" ||
+        (node.kind == :literal && node.children.empty? && node.location.source.bytes.byteslice(node.location.start_offset, 1) == "[") ||
+        (node.kind == :operator && node.children.all? { |child| droppable_literal?(child) })
     end
 
     def reduce_newline_terminator(rule)
@@ -1014,6 +1125,7 @@ module Syntrix
 
     def midrule_singleton_expression(rule)
       lex_state.state!(LexState::EXPR_BEG, rule.line)
+      lex_state.in_argdef = false if profile.on?(:singleton_clears_argument_definition)
     end
 
     def midrule_singleton_class(rule)
@@ -1397,6 +1509,7 @@ module Syntrix
 
     def compile_regexp(rule)
       fragments, options = rule.values[1, 2]
+      fragments = fragments.map { |fragment| folded_string(fragment) || fragment }
       children = fragments.grep(Node)
       regexp = if children.empty?
         body = fragments.reduce(+"") { |previous, fragment| append_string(previous, fragment, rule.location) }
@@ -1417,8 +1530,19 @@ module Syntrix
       raise SemanticError.new(error.message, rule.location)
     end
 
+    # parse.y new_evstr keeps a plain string literal as a string node, which
+    # literal_concat folds into the regexp source.
+    def folded_string(fragment)
+      return unless fragment.is_a?(Node) && fragment.kind == :interpolation
+
+      inner = fragment.children.first
+      return unless fragment.children.size == 1 && inner.kind == :literal
+
+      @plain_strings[[inner.location.start_offset, inner.location.end_offset]]
+    end
+
     def build_regexp(body, options)
-      if oversized_interval?(body)
+      if oversized_interval?(body, options.anybits?(Regexp::EXTENDED))
         raise RegexpError, "too big number for repeat range: /#{body}/"
       end
 
@@ -1432,10 +1556,11 @@ module Syntrix
     # Onigmo in Ruby 3.3 and 3.4 aborts the process on an empty alternative
     # before an oversized interval, as in /|{100001}/. Onigmo rejects every
     # interval number above 100,000, so Syntrix rejects one before Regexp.new.
-    # ponytail: comments in extended mode are scanned like the pattern.
-    def oversized_interval?(body)
+    # ponytail: a comment in extended mode is skipped to the end of the line
+    # even inside a character class, where # is literal.
+    def oversized_interval?(body, extended)
       depth = 0
-      body.b.scan(REGEXP_TOKEN) do |token|
+      body.b.scan(extended ? EXTENDED_REGEXP_TOKEN : REGEXP_TOKEN) do |token|
         if token.start_with?("[")
           depth += 1
         elsif token == "]"
