@@ -3,10 +3,6 @@
 module Syntrix
   class Source
     Location = Data.define(:source, :start_offset, :end_offset, :end_on_previous_line) do
-      def initialize(source:, start_offset:, end_offset:, end_on_previous_line: end_offset > start_offset)
-        super
-      end
-
       def start_line = source.line(start_offset)
       def end_line = source.line(end_offset)
       def start_column = source.column(start_offset)

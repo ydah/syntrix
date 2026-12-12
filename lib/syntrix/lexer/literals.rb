@@ -292,7 +292,7 @@ module Syntrix
     def heredoc_eof_token
       return unless @heredoc_eof
 
-      location = HeredocEOFLocation.new(@source, @heredoc_eof, @heredoc_eof)
+      location = HeredocEOFLocation.new(@source, @heredoc_eof, @heredoc_eof, false)
       Lexeme.new("END_OF_INPUT", nil, location)
     end
 
