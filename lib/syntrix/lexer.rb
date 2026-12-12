@@ -124,6 +124,7 @@ module Syntrix
           return token if token
         when 92
           if take_if(10) || (peek == 13 && peek(1) == 10 && take && take)
+            resume_heredoc_line
             space = true
           elsif take_if(32)
             return emit("tSP", start)

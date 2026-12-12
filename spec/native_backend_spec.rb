@@ -138,6 +138,11 @@ RSpec.describe Syntrix::NativeBackend do
     expect(check("p \"\\u3042\\xff\"")).to be_valid
   end
 
+  it "continues a line after the body of a heredoc opened on it" do
+    expect(check("<<A\\\nA\n; <<A\\\nx\nA\n+ 1\n; p(<<A, <<B\\\nx\nA\ny\nB\n)\n")).to be_valid
+    expect(check("p <<A, \\\n1\nx\nA\n")).not_to be_valid
+  end
+
   it "keeps the line after a heredoc escape that reads the newline" do
     expect(check("<<E\n\\c\nE\n")).not_to be_valid
     expect(check("<<~E\n  a\\M-\n  E\n")).not_to be_valid
