@@ -21,6 +21,7 @@ module Syntrix
     REGEXP_TOKEN = /\\u\{[^}]*\}?|\\.|\(\?#(?:\\.|[^)])*\)|\[\^?\]?|\{\d*(?:,\d+)?|./mn
     EXTENDED_REGEXP_TOKEN = /#[^\n]*|#{REGEXP_TOKEN}/mn
     REGEXP_COMMENT = /\(\?#(?:\\.|[^)])*\)/n
+    REGEXP_FRAGMENT_TOKEN = /\\(?:u\{[^}]*\}?|u\h{0,4}|x\h{0,2}|0[0-7]{0,2}|M-(?:\\C-|\\c)?(?:\\.|[^\\])|C-(?:\\M-)?(?:\\.|[^\\])|c(?:\\M-)?(?:\\.|[^\\])|.)?|./mn
     REDUCTIONS = Ractor.make_shareable({
       reduce_program: [/\Aprogram: \$@ /],
       reduce_def_keyword: ["k_def: keyword_def"],
@@ -1514,21 +1515,55 @@ module Syntrix
       children = fragments.grep(Node)
       regexp = if children.empty?
         body = fragments.reduce(+"") { |previous, fragment| append_string(previous, fragment, rule.location) }
-        explicit = { 101 => Encoding::EUC_JP, 115 => Encoding::Windows_31J, 117 => Encoding::UTF_8 }.fetch((options >> 8) & 0xff, nil)
-        if explicit || (options & Regexp::NOENCODING) != 0
-          encoding = explicit || Encoding::BINARY
-          if !body.ascii_only? && encoding != body.encoding
-            name = ((options >> 8) & 0xff).chr
-            name = "n" unless explicit
-            raise SemanticError.new("regexp encoding option '#{name}' differs from source encoding '#{body.encoding.name}'", rule.location)
-          end
-          body.force_encoding(encoding)
-        end
-        build_regexp(body, options & 0xff)
+        build_regexp(encode_regexp(body, options, rule), options & 0xff)
+      else
+        check_regexp_fragments(fragments, options, rule)
+        nil
       end
       Node.new(:regexp, regexp, children, rule.location)
     rescue RegexpError => error
       raise SemanticError.new(error.message, rule.location)
+    end
+
+    def encode_regexp(body, options, rule)
+      explicit = { 101 => Encoding::EUC_JP, 115 => Encoding::Windows_31J, 117 => Encoding::UTF_8 }.fetch((options >> 8) & 0xff, nil)
+      if explicit || (options & Regexp::NOENCODING) != 0
+        encoding = explicit || Encoding::BINARY
+        if !body.ascii_only? && encoding != body.encoding
+          name = ((options >> 8) & 0xff).chr
+          name = "n" unless explicit
+          raise SemanticError.new("regexp encoding option '#{name}' differs from source encoding '#{body.encoding.name}'", rule.location)
+        end
+        body.force_encoding(encoding)
+      end
+      body
+    end
+
+    # parse.y reg_fragment_check runs rb_reg_preprocess on each literal part
+    # of a dynamic regexp, which reads only its escapes and multibyte
+    # characters. The host Regexp compiles a copy that keeps just those.
+    def check_regexp_fragments(fragments, options, rule)
+      fragments.chunk_while { |left, right| !left.is_a?(Node) && !right.is_a?(Node) }.each do |run|
+        next if run.first.is_a?(Node)
+
+        body = run.reduce(+"") { |previous, fragment| append_string(previous, fragment, rule.location) }
+        skeleton = body.b.gsub(REGEXP_FRAGMENT_TOKEN) do |token|
+          if token.start_with?("\\")
+            token.match?(/\A\\(?:0|x|u|M-.|C-.|c.)/mn) ? token : "a"
+          else
+            token.getbyte(0) < 128 ? "a" : token
+          end
+        end
+        verbose = $VERBOSE
+        $VERBOSE = nil
+        begin
+          Regexp.new(encode_regexp(skeleton.force_encoding(body.encoding), options, rule), options & 0xff)
+        rescue RegexpError => error
+          raise RegexpError, error.message.sub(skeleton, body)
+        ensure
+          $VERBOSE = verbose
+        end
+      end
     end
 
     # parse.y new_evstr keeps a plain string literal as a string node, which

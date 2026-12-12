@@ -47,6 +47,14 @@ RSpec.describe Syntrix::NativeBackend do
     expect(check("/a # {2}\nb{100001}/x")).not_to be_valid
   end
 
+  it "checks the escapes in each literal part of a dynamic regexp" do
+    expect(check('/ab(\\x80#{s}/').diagnostics.map(&:message)).to eq(["invalid multibyte escape: /ab(\\x80/"])
+    %w[\\u \\u30 \\M-a \\xE3\\x81 \\u{D800}].each do |escape|
+      expect(check("/#{escape}\#{s}/")).not_to be_valid, escape
+    end
+    expect(check('/(#{s}/; /\\1#{s}/; /\\k<a>#{s}/; /\\p{Foo}#{s}/; /\\c#{s}/; /\\C-a#{s}/; /\\xE3\\x81\\x82#{s}/; /\\x80#{s}/n')).to be_valid
+  end
+
   it "accepts a comment in a regexp group name only on Ruby 3.2" do
     source = "/(?<a(?#c)b>x)/"
     expect(Syntrix.check(source, ruby: "3.1").diagnostics.map(&:message)).to eq(["invalid group name <a(?#c)b>x)>: #{source}"])
