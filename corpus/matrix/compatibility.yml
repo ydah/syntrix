@@ -468,3 +468,8 @@ it-shorthand-after-numbered-parameter:
   source: "proc { _1; {it:} }"
   since: "3.1"
   until: "3.4"
+circular-parameter-in-block:
+  source: "def f(a = proc { a }); end"
+  since: "2.5"
+  until: "2.7"
+  valid_again: "3.4"

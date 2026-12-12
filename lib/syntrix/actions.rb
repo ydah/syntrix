@@ -9,7 +9,7 @@ require_relative "node"
 module Syntrix
   class Actions
     Pattern = Struct.new(:names, :alternative)
-    Context = Struct.new(:kind, :current_argument, :numbered_count, :numbered_location, :nested_numbered_location, :saved_cmdarg, :it_location)
+    Context = Struct.new(:kind, :saved_argument, :numbered_count, :numbered_location, :nested_numbered_location, :saved_cmdarg, :it_location)
     ProtectedBody = Data.define(:body, :rescue_clause, :otherwise, :else_given, :ensure_body)
     RescueClause = Data.define(:body, :following)
     IDENTIFIER_RULE = /\A(?:user_variable|nonlocal_var): t(?:IDENTIFIER|FID|GVAR|IVAR|CVAR|CONSTANT)\z/
@@ -696,7 +696,7 @@ module Syntrix
     def reduce_parameter_assignment(rule)
       reject_nonlocal_label(rule.values.first, rule.location) if rule.signature == "f_label: tLABEL"
       name = define_parameter(rule.values.first, rule.location, checked: rule.signature == "f_arg_asgn: f_norm_arg")
-      @context.last.current_argument = name
+      @current_argument = name
       if rule.signature == "f_label: tLABEL"
         @context.last.numbered_count = -1
         lex_state.in_argdef = false
@@ -728,7 +728,7 @@ module Syntrix
     end
 
     def reduce_keyword_parameter(rule)
-      @context.last.current_argument = nil
+      @current_argument = nil
       lex_state.in_argdef = true
       Node.new(:keyword_parameters, 1, rule.values.grep(Node), rule.location)
     end
@@ -739,14 +739,14 @@ module Syntrix
     end
 
     def reduce_optional_parameter(rule)
-      @context.last.current_argument = nil
+      @current_argument = nil
       lex_state.in_argdef = true unless rule.signature == "f_arg_item: f_arg_asgn"
       default_value(rule)
     end
 
     def reduce_block_parameter_definition(rule)
       @context.last.numbered_count = -1
-      @context.last.current_argument = nil
+      @current_argument = nil
       lex_state.in_argdef = false
       default_value(rule)
     end
@@ -1110,6 +1110,10 @@ module Syntrix
 
     def enter_scope(kind, closed: true)
       context = Context.new(kind, nil, 0)
+      if kind == :method
+        context.saved_argument = @current_argument
+        @current_argument = nil
+      end
       if closed
         if nested_command_stack?
           @lex_state.change_stack(:cmdarg, :push, 13211, 0)
@@ -1126,6 +1130,7 @@ module Syntrix
     def exit_scope
       context = @context.pop
       scope.pop
+      @current_argument = context.saved_argument if context.kind == :method
       if context.kind == :block
         @context.last.nested_numbered_location ||= context.numbered_location
       elsif nested_command_stack?
@@ -1418,7 +1423,7 @@ module Syntrix
 
       context = @context.last
       name = node.value
-      if context.current_argument == name && profile.on?(:lexer_rejects_circular_argument_references)
+      if @current_argument == name && profile.on?(:lexer_rejects_circular_argument_references)
         raise SemanticError.new("circular argument reference - #{name}", node.location)
       end
       return read_implicit_it(context, node) if name == "it"
