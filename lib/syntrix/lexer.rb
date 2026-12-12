@@ -656,6 +656,9 @@ module Syntrix
       if take_if(48)
         take while identifier?(peek) || digit?(peek)
         state!(EXPR_END, 9611)
+        if @offset > start + 2 && @profile.on?(:lexer_rejects_invalid_global_names)
+          syntax("#{quote(variable_name(start))} is not allowed as a global variable name", start, @offset)
+        end
       elsif digit?(peek)
         symbol = "tNTH_REF" if (previous & EXPR_FNAME).zero?
         @offset = DIGITS.match(@bytes, @offset).end(0)
