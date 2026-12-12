@@ -10,7 +10,7 @@ module Syntrix
   class Actions
     Pattern = Struct.new(:names, :alternative)
     Context = Struct.new(:kind, :current_argument, :numbered_count, :numbered_location, :nested_numbered_location, :saved_cmdarg, :it_location)
-    ProtectedBody = Data.define(:body, :rescue_clause, :otherwise, :ensure_body)
+    ProtectedBody = Data.define(:body, :rescue_clause, :otherwise, :else_given, :ensure_body)
     RescueClause = Data.define(:body, :following)
     IDENTIFIER_RULE = /\A(?:user_variable|nonlocal_var): t(?:IDENTIFIER|FID|GVAR|IVAR|CVAR|CONSTANT)\z/
     VOID_VALUES = %i[return break next redo retry pattern_assignment].freeze
@@ -130,6 +130,7 @@ module Syntrix
       reduce_conditional: [/\A(?:primary: k_(?:if|unless)|if_tail: k_elsif)\b/],
       reduce_else_clause: ["opt_else: k_else compstmt"],
       reduce_conditional_modifier: [/\Astmt: stmt modifier_(if|unless) expr_value\z/],
+      reduce_ternary: [/\A(?:arg|ternary): arg '\?' /],
       reduce_newline_terminator: ["term: '\\n'"]
     })
     VALUE_OPERANDS = Ractor.make_shareable([
@@ -874,15 +875,16 @@ module Syntrix
 
       else_index = symbols.index("opt_else") || symbols.index("k_else")&.then { |start| symbols.index.with_index { |symbol, index| index > start && symbol.start_with?("compstmt") } }
       otherwise = rule.values[else_index] if else_index
+      else_given = symbols.include?("k_else") || (else_index && rule.locations[else_index].then { _1.start_offset < _1.end_offset })
       alternative = scoped_node(:rescue_else, rule.location, otherwise) if otherwise.is_a?(Node)
-      parts = ProtectedBody.new(rule.values.first, rescue_clause, otherwise, ensure_clause&.value)
+      parts = ProtectedBody.new(rule.values.first, rescue_clause, otherwise, else_given, ensure_clause&.value)
       Node.new(:protected_body, parts, [*handlers.reverse, rule.values.first, alternative].grep(Node), rule.location)
     end
 
     def reduce_rescue_modifier(rule)
       handler = rule.values.last
       rescue_body = Node.new(:rescue, RescueClause.new(handler, nil), [handler].grep(Node), rule.locations.last)
-      parts = ProtectedBody.new(rule.values.first, rescue_body, nil, nil)
+      parts = ProtectedBody.new(rule.values.first, rescue_body, nil, false, nil)
       Node.new(:protected_body, parts, [rescue_body, *rule.values[0...-1]].grep(Node), rule.location)
     end
 
@@ -896,6 +898,10 @@ module Syntrix
 
     def reduce_conditional_modifier(rule)
       Node.new(:conditional, [rule.values.first, nil], rule.values.grep(Node), rule.location)
+    end
+
+    def reduce_ternary(rule)
+      Node.new(:conditional, rule.values.values_at(2, -1), rule.values.grep(Node), rule.location)
     end
 
     def reduce_newline_terminator(rule)
@@ -1243,7 +1249,7 @@ module Syntrix
         end
         clause = clause.value.following
       end
-      return found unless parts.otherwise
+      return found unless parts.else_given
 
       (otherwise = void_node(parts.otherwise)) && (found || otherwise)
     end

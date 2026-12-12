@@ -406,3 +406,11 @@ numbered-name-command-outside-block:
   source: "_2 :a"
   since: "2.5"
   until: "3.2"
+ternary-exit-value-in-block:
+  source: "tap { a = (x ? 1 : break) }"
+  since: "2.6"
+  until:
+rescue-exit-values-with-empty-else:
+  source: "x = begin return; rescue; return; else end"
+  since: "2.5"
+  until:
