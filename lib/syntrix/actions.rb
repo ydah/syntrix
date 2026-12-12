@@ -109,6 +109,7 @@ module Syntrix
       reduce_value_expression: [/\A(?:primary_value|expr_value|arg_value|arg_rhs): \w+\z/],
       reduce_receiver_call: [/\Amethod_call: primary_value (?:call_op2? |tCOLON2 |'\[' )/],
       reduce_hash_literal: [/\Aprimary: tLBRACE /],
+      reduce_statements: ["stmts: stmts terms stmt_or_begin"],
       reduce_literal: [/\Asimple_numeric:/, /\Aprimary: tLBRACK /, /\Aprimary: (?:strings|xstring|words|qwords|symbols|qsymbols)\z/],
       reduce_singleton: [/\Asingleton: '\(' /, "singleton: value_expr_singleton_expr"],
       reduce_logical_operator: ["arg: arg tANDOP arg", "arg: arg tOROP arg"],
@@ -785,8 +786,19 @@ module Syntrix
       Node.new(:receiver_call, rule.values.first, rule.values.grep(Node), rule.location)
     end
 
+    def reduce_statements(rule)
+      value = default_value(rule)
+      return Node.new(:sequence, :statements, [value], rule.location) if rule.values.first.nil? && value.is_a?(Node)
+      value.is_a?(Node) && value.kind == :sequence ? Node.new(:sequence, :statements, value.children, value.location) : value
+    end
+
     def reduce_singleton(rule)
       expression = rule.values[rule.signature.start_with?("singleton: '('") ? 2 : 0]
+      if profile.on?(:singleton_checks_last_expression)
+        expression = expression.children.last while statements?(expression)
+      else
+        expression = appended_statements(expression)
+      end
       if singleton_literal?(expression)
         raise SemanticError.new("can't define singleton method for literals", expression.location)
       end
@@ -1178,6 +1190,31 @@ module Syntrix
       return unless name.is_a?(String) && !name.valid_encoding?
 
       raise SemanticError.new("invalid symbol", location)
+    end
+
+    def statements?(node) = node.is_a?(Node) && node.kind == :sequence && node.value == :statements
+
+    # parse.y v3_2_11 block_append drops a leading literal statement, so a
+    # list of statements is only its last one while every statement before
+    # it is such a literal. `stmts: none` starts the list with an empty
+    # begin, which block_append keeps.
+    def appended_statements(node)
+      return node unless statements?(node)
+      return node if node.children.size == 1
+
+      head, tail = node.children
+      head = appended_statements(head)
+      droppable_literal?(head) ? tail : node
+    end
+
+    def droppable_literal?(node)
+      case node.kind
+      when :symbol, :regexp then node.children.empty?
+      when :literal
+        location = node.location
+        node.children.empty? && !location.source.bytes.byteslice(location.start_offset, 2).match?(/\A(?:\[|`|%[wWiIx])/)
+      else %w[keyword_nil keyword_self keyword_true keyword_false keyword__FILE__ keyword__LINE__ keyword__ENCODING__].include?(node.kind)
+      end
     end
 
     def singleton_literal?(node)

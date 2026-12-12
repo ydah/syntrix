@@ -91,6 +91,23 @@ RSpec.describe "CRuby semantic errors" do
       .to eq(["numbered parameter is already used in outer block\na.rb:1: numbered parameter is already used here"])
   end
 
+  it "checks the last statement of a singleton receiver from Ruby 3.3" do
+    %w[1 [1] /x/ "#{b}" :"#{b}" (b;1) begin;1;end].each do |last|
+      source = "def ((a; #{last})).foo; end"
+      expect(Syntrix.check(source, ruby: "3.2")).to be_valid, source
+      expect(Syntrix.check(source, ruby: "3.3").diagnostics.map(&:message)).to eq(["can't define singleton method for literals"]), source
+    end
+    expect(Syntrix.check("def ((1; a)).foo; end", ruby: "3.3")).to be_valid
+  end
+
+  it "drops leading literal statements of a singleton receiver before Ruby 3.3" do
+    { "1; 1" => false, "nil; self; 1" => false, "1; 1; a" => true, "[]; 1" => true, "%w[a]; 1" => true,
+      "\"\#{a}\"; 1" => true, ":a; \"b\"" => false, "; 1" => true }.each do |statements, valid|
+      source = "def ((#{statements})).foo; end"
+      expect(Syntrix.check(source, ruby: "3.2").valid?).to be(valid), source
+    end
+  end
+
   it "keeps a block's numbered parameter as an outer one after a method in Ruby 3.2" do
     {
       "proc { _1; def f; end; _1 }" => false,
