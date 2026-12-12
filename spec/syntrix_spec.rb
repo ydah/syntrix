@@ -17,6 +17,14 @@ RSpec.describe Syntrix do
     expect(diagnostic.expected_names).to include('"local variable or method"')
   end
 
+  it "explains a feature whose rejected token comes after a line break or comment" do
+    ["x = 1..\n", "def f\n  1..\nend\n", "f(1.. # open\n)"].each do |source|
+      diagnostic = described_class.check(source, ruby: "2.5").diagnostics.first
+      expect(diagnostic.feature).to eq(:endless_range), source
+      expect(source.byteslice(diagnostic.range)).to eq(".."), source
+    end
+  end
+
   it "rejects invalid multibyte characters in instance, class, and global variable names" do
     ["@\xff1", "@@\xff1", "$\xc3"].each do |source|
       result = described_class.check(source.b, ruby: "3.3")
