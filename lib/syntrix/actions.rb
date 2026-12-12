@@ -114,7 +114,8 @@ module Syntrix
       reduce_singleton: [/\Asingleton(?:_expr)?: '\(' /, "singleton: value_expr_singleton_expr"],
       reduce_logical_operator: ["arg: arg tANDOP arg", "arg: arg tOROP arg"],
       reduce_binary_operator: [/\Aarg: arg \S+ arg\z/],
-      reduce_open_range: [/\A(?:arg|range_expr_arg): (?:arg tDOT[23]|tBDOT[23] arg)\z/],
+      reduce_range: [/\A(?:arg|range_expr_arg): (?:arg tDOT[23]|tBDOT[23] arg)\z/, /\Arange_expr_arg: arg tDOT[23] arg\z/],
+      reduce_negation: [/\A(?:arg|expr|endless_arg|endless_command): (?:'!'|keyword_not) /, /\Aprimary: keyword_not '\(' /],
       reduce_logical_keyword: ["expr: expr keyword_and expr", "expr: expr keyword_or expr"],
       reduce_embedded_expression: [/\Astring_content: tSTRING_DBEG/],
       reduce_embedded_variable: [/\Astring_content: tSTRING_DVAR/],
@@ -827,7 +828,11 @@ module Syntrix
       node(:operator, rule)
     end
 
-    def reduce_open_range(rule)
+    def reduce_range(rule)
+      node(:operator, rule)
+    end
+
+    def reduce_negation(rule)
       node(:operator, rule)
     end
 
@@ -929,7 +934,9 @@ module Syntrix
     end
 
     def reduce_conditional(rule)
-      Node.new(:conditional, rule.values[3, 2], rule.values.grep(Node), rule.location)
+      branches = rule.values[3, 2]
+      branches = branches.reverse if rule.signature.start_with?("primary: k_unless")
+      conditional(rule, 1, *branches, rule.values[3, 2])
     end
 
     def reduce_else_clause(rule)
@@ -937,11 +944,89 @@ module Syntrix
     end
 
     def reduce_conditional_modifier(rule)
-      Node.new(:conditional, [rule.values.first, nil], rule.values.grep(Node), rule.location)
+      branches = [rule.values.first, nil]
+      branches = branches.reverse if rule.signature.include?("modifier_unless")
+      conditional(rule, 2, *branches, [rule.values.first, nil])
     end
 
     def reduce_ternary(rule)
-      Node.new(:conditional, rule.values.values_at(2, -1), rule.values.grep(Node), rule.location)
+      conditional(rule, 0, *rule.values.values_at(2, -1), rule.values.values_at(2, -1))
+    end
+
+    # compile.c from v3_3_0 compile_if leaves out a branch that a static
+    # condition never takes, so compile errors inside it go unreported.
+    def conditional(rule, index, taken, untaken, branches)
+      children = rule.values.grep(Node)
+      if profile.on?(:compile_skips_static_branches) && !(truth = branch_condition(rule.values[index], rule.locations[index])).nil?
+        dead = truth ? untaken : taken
+        children = children.map { |child| child.equal?(dead) ? Node.new(:dead_branch, nil, [child], child.location) : child }
+      end
+      Node.new(:conditional, branches, children, rule.location)
+    end
+
+    # Parentheses make a NODE_BLOCK, which only a single putobject makes
+    # static. compile_if from v3_4_0 unwraps the outermost one.
+    def branch_condition(node, location)
+      return unless node.is_a?(Node)
+
+      depth = location.source.bytes.byteslice(location.start_offset...node.location.start_offset).count("(")
+      depth -= 1 if depth.positive? && profile.on?(:compile_unwraps_parenthesized_condition)
+      depth.zero? ? static_condition(node) : static_statements(node)
+    end
+
+    # compile_branch_condition jumps without a test for these literals, and
+    # for any condition that compiles to a single putobject.
+    def static_condition(node)
+      return unless node.is_a?(Node)
+
+      text = node.location.source.bytes.byteslice(node.location.start_offset, 2)
+      case node.kind
+      when "keyword_true", "keyword__FILE__", "keyword__LINE__", "keyword__ENCODING__" then true
+      when "keyword_false", "keyword_nil" then false
+      when :symbol then true if node.children.empty?
+      when :literal then true unless node.value == :hash || text.match?(/\A(?:`|%x|\[\*)/)
+      when :block then true if text == "->"
+      when :short_circuit then static_logical(node)
+      when :sequence then static_statements(node) if node.value == :statements
+      end
+    end
+
+    def static_logical(node)
+      return unless node.children.size == 2
+
+      left, right = node.children.map { |child| static_condition(child) }
+      source = node.location.source.bytes
+      operator = source.byteslice(node.children.first.location.end_offset...node.children.last.location.start_offset)
+      if operator.match?(/&&|\band\b/)
+        return false if left == false || right == false
+        true if left && right
+      else
+        return true if left || right
+        false if left == false && right == false
+      end
+    end
+
+    def static_statements(node)
+      *popped, last = flatten_statements(node)
+      return unless popped.all? { |statement| silent_statement?(statement) }
+
+      case last.kind
+      when "keyword_true", "keyword__LINE__", "keyword__ENCODING__" then true
+      when "keyword_false" then false
+      when :symbol then true if last.children.empty?
+      when :literal then true if last.location.source.bytes.byteslice(last.location.start_offset, 1).match?(/\A[-\d]/)
+      when :sequence then static_statements(last) if last.value == :statements
+      end
+    end
+
+    def flatten_statements(node) = statements?(node) ? node.children.flat_map { |child| flatten_statements(child) } : [node]
+
+    def silent_statement?(node)
+      return false unless node.is_a?(Node)
+
+      droppable_literal?(node) || node.kind == "keyword_self" ||
+        (node.kind == :literal && node.children.empty? && node.location.source.bytes.byteslice(node.location.start_offset, 1) == "[") ||
+        (node.kind == :operator && node.children.all? { |child| droppable_literal?(child) })
     end
 
     def reduce_newline_terminator(rule)

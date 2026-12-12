@@ -49,7 +49,9 @@ module Syntrix
       interpolation_preserves_lambda_parenthesis: [3, 4],
       command_block_attaches_to_jump_argument: [3, 4],
       singleton_checks_last_expression: [3, 3],
-      singleton_clears_argument_definition: [3, 4]
+      singleton_clears_argument_definition: [3, 4],
+      compile_skips_static_branches: [3, 3],
+      compile_unwraps_parenthesized_condition: [3, 4]
     })
     BEFORE = Ractor.make_shareable({
       lexer_rejects_circular_argument_references: [3, 4],

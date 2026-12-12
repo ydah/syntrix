@@ -499,3 +499,15 @@ endless-range-singleton-receiver-with-forwarding:
   since: "2.7"
   until: "3.1"
   valid_again: "3.4"
+retry-in-block-in-dead-rescue:
+  source: "if false; begin; rescue; f { retry }; end; end"
+  since: "3.3"
+  until:
+retry-in-block-in-rescue-after-parenthesized-false:
+  source: "if ((nil)); begin; rescue; f { retry }; end; end"
+  since:
+  until:
+alternative-pattern-capture-in-dead-branch:
+  source: "if false; case 1; in a | 2; end; end"
+  since: "3.3"
+  until: "4.0"
