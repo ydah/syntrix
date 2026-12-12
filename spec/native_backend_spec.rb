@@ -118,6 +118,16 @@ RSpec.describe Syntrix::NativeBackend do
     end
   end
 
+  it "rejects a UTF-8 escape mixed with source-encoded characters in one string content" do
+    a = "\x82\xA0".b
+    mixed = ["UTF-8 mixed within Windows-31J source"]
+    expect(check("# encoding: cp932\np \"\\u3042#{a}\"\n".b).diagnostics.map(&:message)).to eq(mixed)
+    expect(check("# encoding: cp932\np \"\\xff\\u3042\"\n".b).diagnostics.map(&:message)).to eq(mixed)
+    expect(check("# encoding: binary\np \"\\u3042\\xff\"\n").diagnostics.map(&:message)).to eq(["UTF-8 mixed within ASCII-8BIT source"])
+    expect(check("# encoding: cp932\np \"\\u3042\#{1}#{a}\", %W[\\u3042 #{a}], '\\u3042#{a}'\n".b)).to be_valid
+    expect(check("p \"\\u3042\\xff\"")).to be_valid
+  end
+
   it "reports incompatible encodings in a continued heredoc" do
     euc = "あ".encode(Encoding::EUC_JP).b
     source = "# coding: euc-jp\ns = <<-EOF\n".b + euc + " \\\n\\u3042\nEOF\n"

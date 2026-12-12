@@ -527,3 +527,7 @@ dynamic-regexp-with-unmatched-parenthesis:
   source: '/(#{s}/'
   since: "2.5"
   until:
+utf8-escape-mixed-within-binary-source:
+  source: "# encoding: binary\np \"\\u3042\\xff\"\n"
+  since:
+  until:

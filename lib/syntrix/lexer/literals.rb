@@ -372,6 +372,8 @@ module Syntrix
       result = +"".b
       encoding = @source.encoding
       heredoc = literal.heredoc
+      base = nil
+      unicode = false
       while (byte = peek)
         break if heredoc && heredoc_terminator(heredoc)
         break if literal.words && literal_space?(byte)
@@ -385,13 +387,19 @@ module Syntrix
         end
 
         continued = byte == 92 && (peek(1) == 10 || (peek(1) == 13 && peek(2) == 10))
+        character_start = @offset
         if byte == 92 && (!heredoc || literal.expand)
           escaped, unicode = consume_literal_escape(literal)
           encoding = Encoding::UTF_8 if unicode
           result << escaped
         else
-          result << take_literal_character
+          escaped = take_literal_character
+          result << escaped
         end
+        unless literal.regexp || escaped.ascii_only?
+          base = mixed_encoding_base(base, unicode ? Encoding::UTF_8 : @source.encoding, character_start)
+        end
+        unicode = false
         if physical_line_start?
           resume_heredoc_line
           if heredoc
@@ -401,6 +409,17 @@ module Syntrix
         end
       end
       result.force_encoding(encoding)
+    end
+
+    # parse.y tokadd_string takes the encoding of the first non-ASCII part of
+    # a string content, a \\u escape being UTF-8, and rejects a later part in
+    # another one.
+    def mixed_encoding_base(base, encoding, start)
+      return encoding if base.nil? || base == encoding
+
+      unicode = encoding == Encoding::UTF_8 ? encoding : base
+      other = encoding == Encoding::UTF_8 ? base : encoding
+      syntax("#{unicode.name} mixed within #{other.name} source", start)
     end
 
     def consume_literal_escape(literal)
