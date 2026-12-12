@@ -3,7 +3,8 @@
 module Syntrix
   class Parser
     Outcome = Data.define(:verdict, :token, :expected, :value)
-    Reduction = Data.define(:signature, :line, :parent, :position, :values, :locations, :location, :lookahead)
+    # A Struct, not Data: one is built per reduction and Data#initialize takes keywords.
+    Reduction = Struct.new(:signature, :line, :parent, :position, :values, :locations, :location, :lookahead)
 
     def initialize(table, trace: nil, reduce: nil)
       @table = table
