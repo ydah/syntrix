@@ -18,7 +18,8 @@ module Syntrix
     KEYWORD_ARGUMENTS = %i[keyword_arguments association associations association_splat].freeze
     NON_SETTER_OPERATORS = %w[== === != <= >=].freeze
     LITERAL_KEYWORDS = %w[keyword__FILE__ keyword__LINE__ keyword__ENCODING__].freeze
-    REGEXP_TOKEN = /\\.|\(\?#(?:\\.|[^)])*\)|\[\^?\]?|\{\d*(?:,\d+)?|./mn
+    REGEXP_TOKEN = /\\u\{[^}]*\}?|\\.|\(\?#(?:\\.|[^)])*\)|\[\^?\]?|\{\d*(?:,\d+)?|./mn
+    EXTENDED_REGEXP_TOKEN = /#[^\n]*|#{REGEXP_TOKEN}/mn
     REDUCTIONS = Ractor.make_shareable({
       reduce_program: [/\Aprogram: \$@ /],
       reduce_def_keyword: ["k_def: keyword_def"],
@@ -1511,7 +1512,7 @@ module Syntrix
     end
 
     def build_regexp(body, options)
-      if oversized_interval?(body)
+      if oversized_interval?(body, options.anybits?(Regexp::EXTENDED))
         raise RegexpError, "too big number for repeat range: /#{body}/"
       end
 
@@ -1525,10 +1526,11 @@ module Syntrix
     # Onigmo in Ruby 3.3 and 3.4 aborts the process on an empty alternative
     # before an oversized interval, as in /|{100001}/. Onigmo rejects every
     # interval number above 100,000, so Syntrix rejects one before Regexp.new.
-    # ponytail: comments in extended mode are scanned like the pattern.
-    def oversized_interval?(body)
+    # ponytail: a comment in extended mode is skipped to the end of the line
+    # even inside a character class, where # is literal.
+    def oversized_interval?(body, extended)
       depth = 0
-      body.b.scan(REGEXP_TOKEN) do |token|
+      body.b.scan(extended ? EXTENDED_REGEXP_TOKEN : REGEXP_TOKEN) do |token|
         if token.start_with?("[")
           depth += 1
         elsif token == "]"

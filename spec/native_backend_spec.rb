@@ -43,6 +43,8 @@ RSpec.describe Syntrix::NativeBackend do
     expect(check("/|{100001}/").diagnostics.map(&:message)).to eq(["too big number for repeat range: /|{100001}/"])
     expect(check("/a{1,100001/").diagnostics.map(&:message)).to eq(["too big number for repeat range: /a{1,100001/"])
     expect(check("/a{100000}/; /[]{100001}]/; /\\{100001}/")).to be_valid
+    expect(check("/a # \\u{1234567}\nb/x; /a # {200000}\nb/x")).to be_valid
+    expect(check("/a # {2}\nb{100001}/x")).not_to be_valid
   end
 
   it "keeps return with a command block a void value from Ruby 3.4.13" do
