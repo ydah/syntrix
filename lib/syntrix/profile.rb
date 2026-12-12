@@ -51,14 +51,17 @@ module Syntrix
       singleton_checks_last_expression: [3, 3],
       singleton_clears_argument_definition: [3, 4],
       compile_skips_static_branches: [3, 3],
-      compile_unwraps_parenthesized_condition: [3, 4]
+      compile_unwraps_parenthesized_condition: [3, 4],
+      regexp_drops_comment_in_group_name: [3, 2],
+      regexp_empties_comment_in_group_name: [3, 3]
     })
     BEFORE = Ractor.make_shareable({
       lexer_rejects_circular_argument_references: [3, 4],
       super_ignores_block_argument_conflict: [3, 4],
       lexer_reads_backslash_at_eof_as_newline_character: [3, 4],
       lexer_loses_dot_after_integer_at_eof: [3, 3],
-      method_leaks_numbered_parameter_to_block: [3, 3]
+      method_leaks_numbered_parameter_to_block: [3, 3],
+      regexp_drops_comment_in_group_name: [3, 3]
     })
 
     attr_reader :version

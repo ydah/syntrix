@@ -47,6 +47,15 @@ RSpec.describe Syntrix::NativeBackend do
     expect(check("/a # {2}\nb{100001}/x")).not_to be_valid
   end
 
+  it "accepts a comment in a regexp group name only on Ruby 3.2" do
+    source = "/(?<a(?#c)b>x)/"
+    expect(Syntrix.check(source, ruby: "3.1").diagnostics.map(&:message)).to eq(["invalid group name <a(?#c)b>x)>: #{source}"])
+    expect(Syntrix.check(source, ruby: "3.3").diagnostics.map(&:message)).to eq(["invalid group name <a(?#)b>x)>: #{source}"])
+    expect(Syntrix.check("#{source} =~ 'x'; ab; /(?<ab>x)\\k<a(?#c)b>/", ruby: "3.2")).to be_valid
+    expect(Syntrix.check("/(?<ab>x)\\k<a(?#c)b>/", ruby: "4.0")).not_to be_valid
+    expect(Syntrix.check("/[(?<a(?#c)b>x)]/; /(?<=a(?#c))b/; /(?<ab>x)(?#c)/", ruby: "4.0")).to be_valid
+  end
+
   it "compiles a regexp whose interpolations are all plain string literals" do
     expect(check('/a#{"("}/').diagnostics.map(&:message)).to eq(["end pattern with unmatched parenthesis: /a(/"])
     expect(check('/#{"a" "("}/')).not_to be_valid

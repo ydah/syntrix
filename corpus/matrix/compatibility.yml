@@ -515,3 +515,7 @@ regexp-with-interpolated-string-literal:
   source: '/a#{"("}/'
   since:
   until:
+regexp-comment-in-group-name:
+  source: '/(?<a(?#c)b>x)/'
+  since: "3.2"
+  until: "3.3"
