@@ -51,6 +51,12 @@ RSpec.describe Syntrix::NativeBackend do
     expect(check('/\\0\\x80#{s}/').diagnostics.map(&:message)).to eq(["invalid multibyte escape: /\\0\\x80/"])
   end
 
+  it "checks octal escapes above 0177 in a literal part of a dynamic regexp" do
+    expect(check('/a#@a\\777/').diagnostics.map(&:message)).to eq(["invalid escape code: /\\777/"])
+    expect(check('/\\377#{s}/').diagnostics.map(&:message)).to eq(["invalid multibyte escape: /\\377/"])
+    expect(check('/(a)#{s}\\1/; /#{s}\\12/; /#{s}\\177/; /#{s}\\200/n')).to be_valid
+  end
+
   it "checks the escapes in each literal part of a dynamic regexp" do
     expect(check('/ab(\\x80#{s}/').diagnostics.map(&:message)).to eq(["invalid multibyte escape: /ab(\\x80/"])
     %w[\\u \\u30 \\M-a \\xE3\\x81 \\u{D800}].each do |escape|
