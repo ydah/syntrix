@@ -44,7 +44,9 @@ module Syntrix
       lexer_treats_numbered_names_as_variables: [3, 2],
       parser_reserves_numbered_names_in_blocks: [4, 1],
       lexer_rejects_invalid_global_names: [3, 3],
-      lexer_continues_before_leading_logical: [4, 0]
+      lexer_continues_before_leading_logical: [4, 0],
+      interpolation_preserves_lambda_parenthesis: [3, 4],
+      command_block_attaches_to_jump_argument: [3, 4]
     })
     BEFORE = Ractor.make_shareable({
       lexer_rejects_circular_argument_references: [3, 4],

@@ -43,6 +43,12 @@ RSpec.describe Syntrix::NativeBackend do
     expect(check("/a{100000}/; /[]{100001}]/; /\\{100001}/")).to be_valid
   end
 
+  it "keeps return with a command block a void value from Ruby 3.4.13" do
+    expect(Syntrix.check("x = return a b do end", ruby: "3.3")).to be_valid
+    expect(Syntrix.check("x = return a b do end", ruby: "3.4").diagnostics.map(&:message)).to eq(["void value expression"])
+    expect(Syntrix.check("def f; return a b do end; end", ruby: "3.4")).to be_valid
+  end
+
   it "compiles regexps without printing Ruby's warnings about them" do
     expect { expect(check("p /a**/; p /[aa]/")).to be_valid }.not_to output.to_stderr
   end
