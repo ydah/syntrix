@@ -42,6 +42,7 @@ module Syntrix
       pattern_checks_rest_variable_duplicates: [3, 3],
       lexer_loses_dot_after_integer_at_eof: [2, 5],
       lexer_treats_numbered_names_as_variables: [3, 2],
+      method_leaks_numbered_parameter_to_block: [3, 2],
       parser_reserves_numbered_names_in_blocks: [4, 1],
       lexer_rejects_invalid_global_names: [3, 3],
       lexer_continues_before_leading_logical: [4, 0],
@@ -52,7 +53,8 @@ module Syntrix
       lexer_rejects_circular_argument_references: [3, 4],
       super_ignores_block_argument_conflict: [3, 4],
       lexer_reads_backslash_at_eof_as_newline_character: [3, 4],
-      lexer_loses_dot_after_integer_at_eof: [3, 3]
+      lexer_loses_dot_after_integer_at_eof: [3, 3],
+      method_leaks_numbered_parameter_to_block: [3, 3]
     })
 
     attr_reader :version
