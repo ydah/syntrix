@@ -47,6 +47,10 @@ RSpec.describe Syntrix::NativeBackend do
     expect(check("/a # {2}\nb{100001}/x")).not_to be_valid
   end
 
+  it "keeps backslashes of a literal part in a dynamic regexp error message" do
+    expect(check('/\\0\\x80#{s}/').diagnostics.map(&:message)).to eq(["invalid multibyte escape: /\\0\\x80/"])
+  end
+
   it "checks the escapes in each literal part of a dynamic regexp" do
     expect(check('/ab(\\x80#{s}/').diagnostics.map(&:message)).to eq(["invalid multibyte escape: /ab(\\x80/"])
     %w[\\u \\u30 \\M-a \\xE3\\x81 \\u{D800}].each do |escape|

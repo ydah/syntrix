@@ -1570,7 +1570,7 @@ module Syntrix
         begin
           Regexp.new(encode_regexp(skeleton.force_encoding(body.encoding), options, rule), options & 0xff)
         rescue RegexpError => error
-          raise RegexpError, error.message.sub(skeleton, body)
+          raise RegexpError, error.message.sub(skeleton) { body }
         ensure
           $VERBOSE = verbose
         end
