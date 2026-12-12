@@ -511,3 +511,7 @@ alternative-pattern-capture-in-dead-branch:
   source: "if false; case 1; in a | 2; end; end"
   since: "3.3"
   until: "4.0"
+regexp-with-interpolated-string-literal:
+  source: '/a#{"("}/'
+  since:
+  until:

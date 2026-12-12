@@ -47,6 +47,13 @@ RSpec.describe Syntrix::NativeBackend do
     expect(check("/a # {2}\nb{100001}/x")).not_to be_valid
   end
 
+  it "compiles a regexp whose interpolations are all plain string literals" do
+    expect(check('/a#{"("}/').diagnostics.map(&:message)).to eq(["end pattern with unmatched parenthesis: /a(/"])
+    expect(check('/#{"a" "("}/')).not_to be_valid
+    expect(check('/#{"\\x80"}/')).not_to be_valid
+    expect(check('/#{"("}#{")"}/; /a#{x}(/; /a#{"#{x}"}(/')).to be_valid
+  end
+
   it "keeps return with a command block a void value from Ruby 3.4.13" do
     expect(Syntrix.check("x = return a b do end", ruby: "3.3")).to be_valid
     expect(Syntrix.check("x = return a b do end", ruby: "3.4").diagnostics.map(&:message)).to eq(["void value expression"])

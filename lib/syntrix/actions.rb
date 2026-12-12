@@ -105,6 +105,8 @@ module Syntrix
       reduce_block_parameter_definition: [/\Ablock_param_def:/],
       reduce_empty_regexp_contents: ["regexp_contents: "],
       reduce_regexp_contents: ["regexp_contents: regexp_contents string_content"],
+      reduce_plain_string: ["string1: tSTRING_BEG string_contents tSTRING_END"],
+      reduce_string_concatenation: ["string: string string1"],
       compile_regexp: ["regexp: tREGEXP_BEG regexp_contents tREGEXP_END"],
       reduce_match_operator: ["arg: arg tMATCH arg"],
       reduce_value_expression: [/\A(?:primary_value|expr_value|arg_value|arg_rhs): \w+\z/],
@@ -202,6 +204,7 @@ module Syntrix
       @value_operands = {}
       @midrule_handlers = {}
       @block_passing_calls = {}.compare_by_identity
+      @plain_strings = {}
     end
 
     def self.value_operands(signature)
@@ -854,6 +857,21 @@ module Syntrix
       node(:interpolation, rule)
     end
 
+    def reduce_plain_string(rule)
+      contents = rule.values[1]
+      @plain_strings[[rule.location.start_offset, rule.location.end_offset]] = contents || "" unless contents.is_a?(Node)
+      default_value(rule)
+    end
+
+    def reduce_string_concatenation(rule)
+      left, right = rule.locations.map { |location| @plain_strings[[location.start_offset, location.end_offset]] }
+      if left && right
+        joined = append_string(left.dup, right, rule.location) rescue nil
+        @plain_strings[[rule.location.start_offset, rule.location.end_offset]] = joined if joined
+      end
+      default_value(rule)
+    end
+
     def reduce_string_contents(rule)
       previous, content = rule.values
       if content.is_a?(String) && !previous.is_a?(Node)
@@ -1491,6 +1509,7 @@ module Syntrix
 
     def compile_regexp(rule)
       fragments, options = rule.values[1, 2]
+      fragments = fragments.map { |fragment| folded_string(fragment) || fragment }
       children = fragments.grep(Node)
       regexp = if children.empty?
         body = fragments.reduce(+"") { |previous, fragment| append_string(previous, fragment, rule.location) }
@@ -1509,6 +1528,17 @@ module Syntrix
       Node.new(:regexp, regexp, children, rule.location)
     rescue RegexpError => error
       raise SemanticError.new(error.message, rule.location)
+    end
+
+    # parse.y new_evstr keeps a plain string literal as a string node, which
+    # literal_concat folds into the regexp source.
+    def folded_string(fragment)
+      return unless fragment.is_a?(Node) && fragment.kind == :interpolation
+
+      inner = fragment.children.first
+      return unless fragment.children.size == 1 && inner.kind == :literal
+
+      @plain_strings[[inner.location.start_offset, inner.location.end_offset]]
     end
 
     def build_regexp(body, options)
