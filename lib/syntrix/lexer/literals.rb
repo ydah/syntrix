@@ -388,7 +388,8 @@ module Syntrix
 
         continued = byte == 92 && (peek(1) == 10 || (peek(1) == 13 && peek(2) == 10))
         character_start = @offset
-        if byte == 92 && (!heredoc || literal.expand)
+        escape = byte == 92 && (!heredoc || literal.expand)
+        if escape
           escaped, unicode = consume_literal_escape(literal)
           encoding = Encoding::UTF_8 if unicode
           result << escaped
@@ -403,7 +404,9 @@ module Syntrix
         if physical_line_start?
           resume_heredoc_line
           if heredoc
-            heredoc.continuation = continued
+            # An escape such as \c that read the newline keeps the next line
+            # in the current one, as parse.y nextc does.
+            heredoc.continuation = continued || escape
             break if heredoc.indent.positive? || (heredoc.mode && continued)
           end
         end
