@@ -35,6 +35,7 @@ module Syntrix
       reduce_module: [/\Aprimary: k_module/],
       reduce_block_body: [/\A(?:do_body|brace_body):/],
       reduce_lambda: [/\Alambda:/],
+      reduce_legacy_parenthesized_argument: ["primary: tLPAREN_ARG $@ stmt $@ rparen"],
       reduce_command_args_nested: ["command_args: $@ call_args"],
       reduce_command_args: ["command_args: @ call_args"],
       reduce_begin_nested: [/\Aprimary: k_begin \$@ bodystmt k_end/],
@@ -324,7 +325,12 @@ module Syntrix
 
     def reduce_lambda(rule)
       lex_state.lpar_beg = rule.values[1]
-      lex_state.change_stack(:cmdarg, :pop, 4134)
+      if nested_command_stack?
+        lex_state.change_stack(:cmdarg, :pop, 4134)
+      else
+        lex_state.change_stack(:cmdarg, :set, rule.line, rule.values[symbols(rule).index("lambda_body") - 1])
+        lex_state.change_stack(:cmdarg, :lexpop, rule.line)
+      end
       exit_scope
       node(:block, rule)
     end
@@ -1176,7 +1182,18 @@ module Syntrix
     end
 
     def midrule_parenthesized_argument(rule)
+      # Ruby 2.5 clears CMDARG before the statement and restores it after.
+      if rule.parent == "primary: tLPAREN_ARG $@ stmt $@ rparen" && rule.position == 1
+        saved = lex_state.bitstack(:cmdarg)
+        lex_state.change_stack(:cmdarg, :set, rule.line, 0)
+        return saved
+      end
       lex_state.state!(LexState::EXPR_ENDARG, rule.line)
+    end
+
+    def reduce_legacy_parenthesized_argument(rule)
+      lex_state.change_stack(:cmdarg, :set, rule.line, rule.values[1])
+      rule.values[2]
     end
 
     def midrule_singleton_expression(rule)
@@ -1208,7 +1225,11 @@ module Syntrix
         lex_state.lpar_beg = lex_state.paren_nest
         previous
       elsif rule.position == rule.parent.split(" ").index("lambda_body") - 2
-        lex_state.change_stack(:cmdarg, :push, 4126, 0)
+        return lex_state.change_stack(:cmdarg, :push, 4126, 0) if nested_command_stack?
+
+        saved = lex_state.bitstack(:cmdarg)
+        lex_state.change_stack(:cmdarg, :set, rule.line, 0)
+        saved
       end
     end
 
