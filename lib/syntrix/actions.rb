@@ -21,7 +21,7 @@ module Syntrix
     REGEXP_TOKEN = /\\u\{[^}]*\}?|\\.|\(\?#(?:\\.|[^)])*\)|\[\^?\]?|\{\d*(?:,\d+)?|./mn
     EXTENDED_REGEXP_TOKEN = /#[^\n]*|#{REGEXP_TOKEN}/mn
     REGEXP_COMMENT = /\(\?#(?:\\.|[^)])*\)/n
-    REGEXP_FRAGMENT_TOKEN = /\\(?:u\{[^}]*\}?|u\h{0,4}|x\h{0,2}|0[0-7]{0,2}|M-(?:\\C-|\\c)?(?:\\.|[^\\])|C-(?:\\M-)?(?:\\.|[^\\])|c(?:\\M-)?(?:\\.|[^\\])|.)?|./mn
+    REGEXP_FRAGMENT_TOKEN = /\\(?:u\{[^}]*\}?|u\h{0,4}|x\h{0,2}|0[0-7]{0,2}|[2-7][0-7]{2}|M-(?:\\C-|\\c)?(?:\\.|[^\\])|C-(?:\\M-)?(?:\\.|[^\\])|c(?:\\M-)?(?:\\.|[^\\])|.)?|./mn
     REDUCTIONS = Ractor.make_shareable({
       reduce_program: [/\Aprogram: \$@ /],
       reduce_def_keyword: ["k_def: keyword_def"],
@@ -1560,7 +1560,7 @@ module Syntrix
         body = run.reduce(+"") { |previous, fragment| append_string(previous, fragment, rule.location) }
         skeleton = body.b.gsub(REGEXP_FRAGMENT_TOKEN) do |token|
           if token.start_with?("\\")
-            token.match?(/\A\\(?:0|x|u|M-.|C-.|c.)/mn) ? token : "a"
+            token.match?(/\A\\(?:0|[2-7][0-7]{2}|x|u|M-.|C-.|c.)/mn) ? token : "a"
           else
             token.getbyte(0) < 128 ? "a" : token
           end
@@ -1570,7 +1570,7 @@ module Syntrix
         begin
           Regexp.new(encode_regexp(skeleton.force_encoding(body.encoding), options, rule), options & 0xff)
         rescue RegexpError => error
-          raise RegexpError, error.message.sub(skeleton, body)
+          raise RegexpError, error.message.sub(skeleton) { body }
         ensure
           $VERBOSE = verbose
         end
