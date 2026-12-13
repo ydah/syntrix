@@ -29,6 +29,17 @@ RSpec.describe "CRuby semantic errors" do
     expect(Syntrix.check(source, ruby: "3.3")).to be_valid
   end
 
+  it "allows return in a class body after a method definition in Ruby 3.4 and 4.0" do
+    source = "class A\n  x { def m; end }\n  return\nend"
+    expect(Syntrix.check(source, ruby: "3.3")).not_to be_valid
+    expect(Syntrix.check(source, ruby: "3.4")).to be_valid
+    expect(Syntrix.check(source, ruby: "4.0")).to be_valid
+    ["class A\n  class B\n    def m; end\n  end\n  return\nend", "class A\n  def m; end\n  class B\n    return\n  end\nend",
+      "class A\n  END { def m; end }\n  return\nend"].each do |rejected|
+      expect(Syntrix.check(rejected, ruby: "4.0")).not_to be_valid, rejected
+    end
+  end
+
   it "rejects block forwarding without ... in the enclosing method body" do
     ["def f; g(&); end", "def f(...); def m; g(&); end; end",
       "def f(x = g(&), ...); end", "def f(...); class << self; g(&); end; end"].each do |source|

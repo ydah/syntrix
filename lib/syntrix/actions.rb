@@ -9,7 +9,7 @@ require_relative "node"
 module Syntrix
   class Actions
     Pattern = Struct.new(:names, :alternative)
-    Context = Struct.new(:kind, :saved_argument, :numbered_count, :numbered_location, :nested_numbered_location, :saved_cmdarg, :it_location, :leaked_numbered_location)
+    Context = Struct.new(:kind, :saved_argument, :numbered_count, :numbered_location, :nested_numbered_location, :saved_cmdarg, :it_location, :leaked_numbered_location, :returnable)
     ProtectedBody = Data.define(:body, :rescue_clause, :otherwise, :else_given, :ensure_body)
     RescueClause = Data.define(:body, :following)
     IDENTIFIER_RULE = /\A(?:user_variable|nonlocal_var): t(?:IDENTIFIER|FID|GVAR|IVAR|CVAR|CONSTANT)\z/
@@ -130,6 +130,7 @@ module Syntrix
       reduce_while_loop: [/\Aprimary: k_(while|until)\b/, /\Astmt: stmt modifier_(while|until)\b/],
       reduce_case: [/\Aprimary: k_case\b/],
       reduce_end_block: [/\Astmt: (?:keyword_END|k_END)\b/],
+      reduce_end_keyword: ["k_END: keyword_END lex_ctxt"],
       reduce_defined: [/\A(?:primary|arg): keyword_defined\b/],
       reduce_return_keyword: ["k_return: keyword_return"],
       reduce_jump: [/\A(?:primary|command|stmt): (?:k_(?:return(?:_arg)?|yield|break|next|redo|retry)|keyword_(?:yield|break|next|redo|retry))\b/],
@@ -903,8 +904,12 @@ module Syntrix
     end
 
     def reduce_end_block(rule)
+      local_table_context.returnable = rule.values.first if profile.on?(:method_leaks_return_permission)
       node(:block, rule)
     end
+
+    # parse.y k_END saves the context that the END statement restores.
+    def reduce_end_keyword(_rule) = local_table_context.returnable
 
     def reduce_defined(rule)
       node(:defined, rule)
@@ -1258,6 +1263,8 @@ module Syntrix
       scope.pop
       @current_argument = context.saved_argument if context.kind == :method
       leak_numbered_parameter if context.kind == :method && profile.on?(:method_leaks_numbered_parameter_to_block)
+      # parse.y v3_4_13 restore_defun leaves cant_return cleared by the def.
+      local_table_context.returnable = true if context.kind == :method && profile.on?(:method_leaks_return_permission)
       if context.kind == :block
         heal_leaked_numbered_parameter if @context.last.numbered_count.positive?
         @context.last.nested_numbered_location ||= context.numbered_location
@@ -1370,6 +1377,8 @@ module Syntrix
     end
 
     def return_in_class?
+      return false if @context.last.returnable
+
       kind = @context.last.kind
       return true if %i[class module].include?(kind)
       return false unless kind == :singleton_class

@@ -531,3 +531,11 @@ utf8-escape-mixed-within-binary-source:
   source: "# encoding: binary\np \"\\u3042\\xff\"\n"
   since:
   until:
+return-in-class-body-after-method:
+  source: "class A\n  def m\n  end\n  return\nend\n"
+  since: "3.4"
+  until: "4.1"
+return-in-class-body-after-method-in-end-block:
+  source: "class A\n  END { def m; end }\n  return\nend\n"
+  since:
+  until:
