@@ -96,6 +96,7 @@ module Syntrix
       else
         value = take_literal_character
       end
+      encoding = Encoding::BINARY if encoding == Encoding::US_ASCII && !value.ascii_only?
       value.force_encoding(encoding)
     end
 
@@ -411,6 +412,9 @@ module Syntrix
           end
         end
       end
+      # parse.y parser_str_new reads a non-ASCII string in a US-ASCII source
+      # as ASCII-8BIT.
+      encoding = Encoding::BINARY if encoding == Encoding::US_ASCII && !literal.regexp && !result.ascii_only?
       result.force_encoding(encoding)
     end
 

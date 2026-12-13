@@ -571,3 +571,11 @@ adjacent-strings-separated-by-interpolation:
   source: "# encoding: binary\np(\"\\xff\" \"#{1}\\u3042\")\n"
   since: "2.5"
   until:
+symbol-high-byte-escape-in-us-ascii-source:
+  source: "# encoding: us-ascii\np(:\"\\xff\")\n"
+  since: "2.5"
+  until:
+regexp-interpolated-character-literal:
+  source: "/#{?(}/"
+  since:
+  until:
