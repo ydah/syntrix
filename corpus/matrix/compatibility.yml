@@ -599,3 +599,7 @@ return-in-else-as-argument:
   source: "def m; f(a, if x then 1 else return end); end"
   since: "2.6"
   until:
+do-block-after-lambda-argument:
+  source: "f -> { 1 } do end"
+  since: "2.5"
+  until:
