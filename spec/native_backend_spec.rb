@@ -175,6 +175,16 @@ RSpec.describe Syntrix::NativeBackend do
     expect(check("# encoding: binary\np(\"\\xff\" \"\#{1}\\u3042\", \"\\xff\#{1}\" \"\\u3042\", \"\\xff\" \"\\u0041\")\n")).to be_valid
   end
 
+  it "reads a Unicode property name as the target Ruby knows it" do
+    expect(Syntrix.check('/\\p{Ext_Pict}/', ruby: "3.0").diagnostics.map(&:message))
+      .to eq(['invalid character property name {Ext_Pict}: /\\p{Ext_Pict}/'])
+    expect(Syntrix.check('/[\\p{^EBase}a]/', ruby: "3.1")).to be_valid
+    expect(Syntrix.check('/\\p{Sunuwar}/', ruby: "3.4")).not_to be_valid
+    expect(Syntrix.check('/\\p{Sunuwar}/', ruby: "4.0")).to be_valid
+    expect(Syntrix.check('/\\p{Sunuwar}\\p{Foo}/', ruby: "4.0").diagnostics.map(&:message))
+      .to eq(['invalid character property name {Foo}: /\\p{Sunuwar}\\p{Foo}/'])
+  end
+
   it "reads a non-ASCII string in a US-ASCII source as ASCII-8BIT" do
     expect(check("# encoding: us-ascii\np(:\"\\xff\", {\"\\xff\": 1}, %I[\\xff], ?\\xff)\n")).to be_valid
     ['"\\xff" "\\u3042"', '?\\xff "\\u3042"'].each do |source|
