@@ -607,3 +607,11 @@ one-line-in-pattern-as-value:
   source: "x = (1 in a)"
   since: "3.0"
   until:
+parenthesized-hash-argument-with-label:
+  source: "f ({ a: 1 }), 2"
+  since: "2.5"
+  until:
+do-block-after-lambda-with-command:
+  source: "f -> { g 1 } do end"
+  since: "2.5"
+  until:
