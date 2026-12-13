@@ -21,6 +21,8 @@ module Syntrix
     REGEXP_TOKEN = /\\u\{[^}]*\}?|\\.|\(\?#(?:\\.|[^)])*\)|\[\^?\]?|\{\d*(?:,\d+)?|./mn
     EXTENDED_REGEXP_TOKEN = /#[^\n]*|#{REGEXP_TOKEN}/mn
     REGEXP_COMMENT = /\(\?#(?:\\.|[^)])*\)/n
+    REGEXP_PROPERTY = /\\(?:[pP]\{\^?([^}]*)\}|.)/mn
+    HOST_PROFILE = VersionProfile.new(RUBY_VERSION)
     REGEXP_FRAGMENT_TOKEN = /\\(?:u\{[^}]*\}?|u\h{0,4}|x\h{0,2}|0[0-7]{0,2}|[2-7][0-7]{2}|M-(?:\\C-|\\c)?(?:\\.|[^\\])|C-(?:\\M-)?(?:\\.|[^\\])|c(?:\\M-)?(?:\\.|[^\\])|.)?|./mn
     REDUCTIONS = Ractor.make_shareable({
       reduce_program: [/\Aprogram: \$@ /],
@@ -35,6 +37,7 @@ module Syntrix
       reduce_module: [/\Aprimary: k_module/],
       reduce_block_body: [/\A(?:do_body|brace_body):/],
       reduce_lambda: [/\Alambda:/],
+      reduce_legacy_parenthesized_argument: ["primary: tLPAREN_ARG $@ stmt $@ rparen"],
       reduce_command_args_nested: ["command_args: $@ call_args"],
       reduce_command_args: ["command_args: @ call_args"],
       reduce_begin_nested: [/\Aprimary: k_begin \$@ bodystmt k_end/],
@@ -324,7 +327,12 @@ module Syntrix
 
     def reduce_lambda(rule)
       lex_state.lpar_beg = rule.values[1]
-      lex_state.change_stack(:cmdarg, :pop, 4134)
+      if nested_command_stack?
+        lex_state.change_stack(:cmdarg, :pop, 4134)
+      else
+        lex_state.change_stack(:cmdarg, :set, rule.line, rule.values[symbols(rule).index("lambda_body") - 1])
+        lex_state.change_stack(:cmdarg, :lexpop, rule.line)
+      end
       exit_scope
       node(:block, rule)
     end
@@ -555,12 +563,18 @@ module Syntrix
 
     def reduce_one_line_pattern(rule)
       close_pattern(rule.values[2])
-      node(rule.signature.start_with?("expr: arg tASSOC") ? :pattern_assignment : :match, rule)
+      one_line_pattern(rule)
     end
 
     def reduce_legacy_one_line_pattern(rule)
       close_pattern(rule.values[3])
-      node(rule.signature.start_with?("expr: arg tASSOC") ? :pattern_assignment : :match, rule)
+      one_line_pattern(rule)
+    end
+
+    # Ruby 2.7 gives expr in pattern no value, like expr => pattern later.
+    def one_line_pattern(rule)
+      value = !rule.signature.start_with?("expr: arg tASSOC") && profile.on?(:one_line_in_pattern_has_value)
+      node(value ? :match : :pattern_assignment, rule)
     end
 
     def reduce_pattern_keyword_context(rule)
@@ -1170,7 +1184,18 @@ module Syntrix
     end
 
     def midrule_parenthesized_argument(rule)
+      # Ruby 2.5 clears CMDARG before the statement and restores it after.
+      if rule.parent == "primary: tLPAREN_ARG $@ stmt $@ rparen" && rule.position == 1
+        saved = lex_state.bitstack(:cmdarg)
+        lex_state.change_stack(:cmdarg, :set, rule.line, 0)
+        return saved
+      end
       lex_state.state!(LexState::EXPR_ENDARG, rule.line)
+    end
+
+    def reduce_legacy_parenthesized_argument(rule)
+      lex_state.change_stack(:cmdarg, :set, rule.line, rule.values[1])
+      rule.values[2]
     end
 
     def midrule_singleton_expression(rule)
@@ -1201,8 +1226,12 @@ module Syntrix
         previous = lex_state.lpar_beg
         lex_state.lpar_beg = lex_state.paren_nest
         previous
-      elsif rule.position > 3
-        lex_state.change_stack(:cmdarg, :push, 4126, 0)
+      elsif rule.position == rule.parent.split(" ").index("lambda_body") - 2
+        return lex_state.change_stack(:cmdarg, :push, 4126, 0) if nested_command_stack?
+
+        saved = lex_state.bitstack(:cmdarg)
+        lex_state.change_stack(:cmdarg, :set, rule.line, 0)
+        saved
       end
     end
 
@@ -1656,9 +1685,29 @@ module Syntrix
 
       verbose = $VERBOSE
       $VERBOSE = nil
-      Regexp.new(body, options)
+      compiled = check_unicode_properties(body)
+      begin
+        Regexp.new(compiled, options)
+      rescue RegexpError => error
+        raise if compiled.equal?(body)
+
+        raise RegexpError, error.message.b.sub("/#{compiled.b}/") { "/#{body.b}/" }
+      end
     ensure
       $VERBOSE = verbose
+    end
+
+    # Onigmo learns property names with each Unicode update. The host Regexp
+    # reads a name the target knows and the host does not as Any.
+    def check_unicode_properties(body)
+      replaced = body.b.gsub(REGEXP_PROPERTY) do |token|
+        name = Regexp.last_match(1)
+        next token unless name
+        raise RegexpError, "invalid character property name {#{name}}: /#{body}/" unless profile.unicode_property?(name)
+
+        HOST_PROFILE.unicode_property?(name) ? token : token.sub(name, "Any")
+      end
+      replaced == body.b ? body : replaced.force_encoding(body.encoding)
     end
 
     # Onigmo in Ruby 3.3 and 3.4 aborts the process on an empty alternative
