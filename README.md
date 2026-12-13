@@ -4,11 +4,11 @@ Check whether Ruby source parses on older Ruby versions. Syntrix returns a verdi
 
 ## Install from a checkout
 
-Build and install version 0.2.0 from this repository.
+Build and install version 0.1.0 from this repository.
 
 ```sh
 gem build syntrix.gemspec
-gem install --local syntrix-0.2.0.gem
+gem install --local syntrix-0.1.0.gem
 ```
 
 Syntrix checks files offline. To use a local checkout from an application's Gemfile, add `gem "syntrix", path: "../syntrix"`.

@@ -60,7 +60,7 @@ To reproduce the historical corpus, use only the six standard-library pins throu
 
 Build the current corpus with `bundle exec rake corpus:build`. The mutation generator reads tokens from Syntrix's parser and uses seed 42. The corpus includes the standard library for every pinned grammar, a Ruby 3.4.9 snapshot, the matrix fixtures, and ten generated flexr lexers. [Corpus generator](../tools/build_corpus.rb) · [Grammar and source pins](../data/tables/manifest.json)
 
-The native corpus used for the 0.2.0 comparison contains 10,460 files, including 2,000 seeded mutations. Syntrix matched all 104,600 CRuby verdicts across the ten targets. Its corpus manifest SHA-256 is `437e903c3ddbc3db2a5d36492e973eb9e19310e1b0bb8c93522b48bd6dfd0802`.
+The native corpus used for the 0.1.0 comparison contains 10,460 files, including 2,000 seeded mutations. Syntrix matched all 104,600 CRuby verdicts across the ten targets. Its corpus manifest SHA-256 is `437e903c3ddbc3db2a5d36492e973eb9e19310e1b0bb8c93522b48bd6dfd0802`.
 
 Run `tools/oracle.rb corpus/generated` with each pinned CRuby executable and save its output under `tmp/oracle/results` as `<series>.tsv`. Pass `--parser=parse.y` for Ruby 3.4 and later. Use the pinned Ruby 4.1.0-preview2 commit for the 4.1 target. `bundle exec rake oracle:compare` checks all ten targets. CI also compares a normalized parser trace for Ruby 3.2.11. [CRuby oracle workflow](../.github/workflows/oracle.yml)
 
