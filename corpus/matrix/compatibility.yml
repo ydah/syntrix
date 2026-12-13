@@ -615,3 +615,11 @@ do-block-after-lambda-with-command:
   source: "f -> { g 1 } do end"
   since: "2.5"
   until:
+regexp-emoji-property-abbreviation:
+  source: "/\\p{EBase}/"
+  since: "3.1"
+  until:
+regexp-unicode-16-script-property:
+  source: "/\\p{Sunuwar}/"
+  since: "4.0"
+  until:

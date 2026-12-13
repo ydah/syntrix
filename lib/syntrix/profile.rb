@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "unicode_properties"
+
 module Syntrix
   class VersionProfile
     SINCE = Ractor.make_shareable({
@@ -78,6 +80,13 @@ module Syntrix
     def numbered_parameter?(name)
       name.bytesize == 2 && name.getbyte(0) == 95 && name.getbyte(1).between?(49, 57) &&
         on?(:lexer_recognizes_numbered_parameters)
+    end
+
+    # Onigmo reads a property name without case, spaces, hyphens or
+    # underscores.
+    def unicode_property?(name)
+      since = UNICODE_PROPERTIES[name.downcase.delete(" _-")]
+      !since || !(@series <=> since).negative?
     end
 
     def on?(flag)
