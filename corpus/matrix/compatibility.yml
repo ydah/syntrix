@@ -555,3 +555,11 @@ line-continuation-after-heredoc-opener-skips-body:
   source: "p <<A, \\\n1\nA\n"
   since:
   until:
+regexp-high-byte-escape-in-binary-source:
+  source: "# encoding: binary\n/\\A\\x00[^\\xff]*\\xff/\n"
+  since: "2.5"
+  until:
+regexp-unicode-escape-after-high-byte-in-us-ascii-source:
+  source: "# encoding: us-ascii\n/\\xff\\u3042/\n"
+  since:
+  until:

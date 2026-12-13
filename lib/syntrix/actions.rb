@@ -1525,7 +1525,7 @@ module Syntrix
       fragments = fragments.map { |fragment| folded_string(fragment) || fragment }
       children = fragments.grep(Node)
       regexp = if children.empty?
-        body = fragments.reduce(+"") { |previous, fragment| append_string(previous, fragment, rule.location) }
+        body = fragments.reduce(nil) { |previous, fragment| append_string(previous, fragment, rule.location) } || +""
         build_regexp(encode_regexp(body, options, rule), options & 0xff)
       else
         check_regexp_fragments(fragments, options, rule)
@@ -1546,6 +1546,9 @@ module Syntrix
           raise SemanticError.new("regexp encoding option '#{name}' differs from source encoding '#{body.encoding.name}'", rule.location)
         end
         body.force_encoding(encoding)
+      elsif body.encoding == Encoding::US_ASCII
+        # parse.y reg_fragment_setenc reads a US-ASCII source as ASCII-8BIT.
+        body.force_encoding(Encoding::BINARY)
       end
       body
     end
@@ -1557,7 +1560,7 @@ module Syntrix
       fragments.chunk_while { |left, right| !left.is_a?(Node) && !right.is_a?(Node) }.each do |run|
         next if run.first.is_a?(Node)
 
-        body = run.reduce(+"") { |previous, fragment| append_string(previous, fragment, rule.location) }
+        body = run.reduce(nil) { |previous, fragment| append_string(previous, fragment, rule.location) }
         skeleton = body.b.gsub(REGEXP_FRAGMENT_TOKEN) do |token|
           if token.start_with?("\\")
             token.match?(/\A\\(?:0|[2-7][0-7]{2}|x|u|M-.|C-.|c.)/mn) ? token : "a"
@@ -1654,7 +1657,7 @@ module Syntrix
     end
 
     def append_string(previous, content, location)
-      (previous || +"").concat(content)
+      previous ? previous.concat(content) : content.dup
     rescue Encoding::CompatibilityError
       raise SemanticError.new("string literal encodings differ (#{previous.encoding.name} / #{content.encoding.name})", location)
     end

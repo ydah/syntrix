@@ -47,6 +47,21 @@ RSpec.describe Syntrix::NativeBackend do
     expect(check("/a # {2}\nb{100001}/x")).not_to be_valid
   end
 
+  it "compiles a regexp in the source encoding" do
+    {
+      "binary" => ['/\\A\\x00[^\\xff]*\\xff/', '/a#{1}\\xff/'], "us-ascii" => ['/\\xff/'],
+      "iso-8859-1" => ['/\\xff/'], "euc-jp" => ['/\\xa4\\xa2/'], "cp932" => ['/\\x82\\xa0/']
+    }.each do |encoding, sources|
+      sources.each do |source|
+        expect(check("# encoding: #{encoding}\n#{source}\n")).to be_valid, "#{encoding}: #{source}"
+      end
+    end
+    expect(check('/\\xff/')).not_to be_valid
+    expect(check("# encoding: cp932\n/a\#{1}\\xff/\n")).not_to be_valid
+    expect(check("# encoding: us-ascii\n/\\xff\\u3042/\n").diagnostics.map(&:message))
+      .to eq(['UTF-8 character in non UTF-8 regexp: /\\xff\\u3042/'])
+  end
+
   it "keeps backslashes of a literal part in a dynamic regexp error message" do
     expect(check('/\\0\\x80#{s}/').diagnostics.map(&:message)).to eq(["invalid multibyte escape: /\\0\\x80/"])
   end
