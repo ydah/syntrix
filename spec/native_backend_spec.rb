@@ -164,6 +164,17 @@ RSpec.describe Syntrix::NativeBackend do
     expect(check("<<E\n\\c\nE\nE\n; <<~E\n  a\\C-\n  E\n  E\n; <<'E'\n\\c\nE\n")).to be_valid
   end
 
+  it "reports incompatible encodings in adjacent string literals" do
+    {
+      '"\\xff" "\\u3042"' => "ASCII-8BIT / UTF-8", '"\\u3042" "a" "\\xff"' => "UTF-8 / ASCII-8BIT",
+      '"#{1}\\xff" "\\u3042#{2}"' => "ASCII-8BIT / UTF-8", '"\\xff" "" "\\u3042"' => "ASCII-8BIT / UTF-8"
+    }.each do |source, encodings|
+      expect(check("# encoding: binary\np(#{source})\n").diagnostics.map(&:message))
+        .to eq(["string literal encodings differ (#{encodings})"]), source
+    end
+    expect(check("# encoding: binary\np(\"\\xff\" \"\#{1}\\u3042\", \"\\xff\#{1}\" \"\\u3042\", \"\\xff\" \"\\u0041\")\n")).to be_valid
+  end
+
   it "reports incompatible encodings in a continued heredoc" do
     euc = "あ".encode(Encoding::EUC_JP).b
     source = "# coding: euc-jp\ns = <<-EOF\n".b + euc + " \\\n\\u3042\nEOF\n"

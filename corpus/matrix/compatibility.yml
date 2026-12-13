@@ -563,3 +563,11 @@ regexp-unicode-escape-after-high-byte-in-us-ascii-source:
   source: "# encoding: us-ascii\n/\\xff\\u3042/\n"
   since:
   until:
+adjacent-strings-with-incompatible-encodings:
+  source: "# encoding: binary\np(\"\\xff\" \"\\u3042\")\n"
+  since:
+  until:
+adjacent-strings-separated-by-interpolation:
+  source: "# encoding: binary\np(\"\\xff\" \"#{1}\\u3042\")\n"
+  since: "2.5"
+  until:

@@ -208,6 +208,7 @@ module Syntrix
       @midrule_handlers = {}
       @block_passing_calls = {}.compare_by_identity
       @plain_strings = {}
+      @string_edges = {}
       @symbols = {}
       @identifier_kinds = {}
     end
@@ -864,15 +865,30 @@ module Syntrix
 
     def reduce_plain_string(rule)
       contents = rule.values[1]
-      @plain_strings[[rule.location.start_offset, rule.location.end_offset]] = contents || "" unless contents.is_a?(Node)
+      if contents.is_a?(Node)
+        @string_edges[span(rule.location)] = @string_edges.delete(span(rule.locations[1]))
+      else
+        @plain_strings[span(rule.location)] = contents || ""
+      end
       default_value(rule)
     end
 
+    # parse.y literal_concat joins the last literal part of a string with the
+    # first literal part of the next one, and rejects incompatible encodings.
     def reduce_string_concatenation(rule)
-      left, right = rule.locations.map { |location| @plain_strings[[location.start_offset, location.end_offset]] }
+      left, right = rule.locations.map { |location| string_edges(location) }
       if left && right
-        joined = append_string(left.dup, right, rule.location) rescue nil
-        @plain_strings[[rule.location.start_offset, rule.location.end_offset]] = joined if joined
+        if left[1] && right[0] && !Encoding.compatible?(left[1], right[0])
+          raise SemanticError.new("string literal encodings differ (#{left[1].encoding.name} / #{right[0].encoding.name})", rule.location)
+        end
+
+        if left[2] && right[2]
+          @plain_strings[span(rule.location)] = left[0] + right[0]
+        else
+          head = left[2] && right[0] ? left[0] + right[0] : left[0]
+          tail = right[2] && left[1] ? left[1] + right[1] : right[1]
+          @string_edges[span(rule.location)] = [head, tail, false]
+        end
       end
       default_value(rule)
     end
@@ -882,9 +898,21 @@ module Syntrix
       if content.is_a?(String) && !previous.is_a?(Node)
         append_string(previous, content, rule.location)
       else
+        head, tail = @string_edges.delete(span(rule.locations[0])) || [previous, previous]
+        tail = content.is_a?(String) ? append_string(tail&.dup, content, rule.location) : nil
+        @string_edges[span(rule.location)] = [head, tail, false]
         default_value(rule)
       end
     end
+
+    # [first literal part, last literal part, whether it has no interpolation]
+    # of a string literal, a part being nil when interpolation takes its place.
+    def string_edges(location)
+      plain = @plain_strings[span(location)]
+      plain ? [plain, plain, true] : @string_edges[span(location)]
+    end
+
+    def span(location) = location && [location.start_offset, location.end_offset]
 
     def reduce_block_parameters(rule)
       lex_state.command_start = true
