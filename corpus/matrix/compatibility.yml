@@ -547,3 +547,11 @@ heredoc-control-escape-before-terminator:
   source: "<<E\n\\c\nE\nE\n"
   since: "2.5"
   until:
+line-continuation-after-heredoc-opener:
+  source: "<<A\\\nA\n"
+  since: "2.5"
+  until:
+line-continuation-after-heredoc-opener-skips-body:
+  source: "p <<A, \\\n1\nA\n"
+  since:
+  until:
