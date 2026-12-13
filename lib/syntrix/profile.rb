@@ -11,6 +11,7 @@ module Syntrix
       lexer_rejects_numbered_names: [3, 0],
       lexer_rejects_circular_argument_references: [2, 7],
       compile_allows_conditional_exit_values: [2, 6],
+      value_expr_reads_missing_branch_as_value: [2, 7],
       lexer_normalizes_regexp_control_escapes: [3, 1],
       argdef_dots_are_tbdot3: [3, 1],
       lexer_quoted_labels_use_labeled_state: [3, 2],

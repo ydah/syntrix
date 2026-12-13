@@ -54,7 +54,7 @@ module Syntrix
       @hits = []
       @contexts = [] if @active.key?(:numbered_parameters) || @active.key?(:implicit_it)
       @multiple_assignments = {} if @active.key?(:multi_assignment_rescue)
-      @exit_values = {} if @active.key?(:conditional_exit_value)
+      @exit_values = {} if @active.key?(:conditional_exit_value) || @active.key?(:missing_branch_exit_value)
     end
 
     def call(rule)
@@ -174,22 +174,23 @@ module Syntrix
       end
     end
 
+    # An exit value records whether it is void on Ruby 2.5, on 2.6 and from
+    # 2.7, whose value_expr read the branches of an if differently.
     def track_exit_value(rule)
       case rule.signature
       when /\A(?:primary|command|stmt): (?:k_(?:return|break|next)(?:_arg)?|keyword_(?:redo|retry))\b/
-        @exit_values[rule.location] = [rule.location, false]
+        @exit_values[rule.location] = [rule.location, [true, true, true]]
       when /\A(?:primary: tLPAREN(?:_ARG)? |opt_else: k_else )/
-        relay_exit(rule, [rule.locations[1]])
+        relay_exit(rule, rule.locations[1])
       when /\A(?:compstmt_stmts|bodystmt):/
-        relay_exit(rule, [rule.locations.first])
+        relay_exit(rule, rule.locations.first)
       when /\Astmts:/
-        relay_exit(rule, [rule.locations.last])
-      when /\Aif_tail: k_elsif /
-        relay_exit(rule, rule.locations[3, 2])
-      when /\Aprimary: k_(?:if|unless) /
-        relay_exit(rule, rule.locations[3, 2], conditional: true)
+        relay_exit(rule, rule.locations.last)
+      when /\A(?:primary: k_(?:if|unless) |if_tail: k_elsif )/
+        tail = rule.locations[4]
+        relay_conditional(rule, rule.locations[3], tail.start_offset == tail.end_offset ? nil : tail)
       when /\Astmt: stmt modifier_(?:if|unless) /
-        relay_exit(rule, [rule.locations.first], conditional: true)
+        relay_conditional(rule, rule.locations.first, nil)
       when /\A(?:value_expr_|arg: arg t(?:AND|OR)OP )/
         report_conditional_exit(rule.locations.first)
       when /\A(?:op_)?asgn_(?:arg|command)_rhs:/
@@ -197,14 +198,31 @@ module Syntrix
       end
     end
 
-    def relay_exit(rule, locations, conditional: false)
-      location, was_conditional = locations.filter_map { |child| @exit_values[child] }.first
-      @exit_values[rule.location] = [location, conditional || was_conditional] if location
+    def relay_exit(rule, child)
+      @exit_values[rule.location] = @exit_values[child] if @exit_values.key?(child)
+    end
+
+    # Ruby 2.5 reads an if as void when a branch is, 2.6 when every branch
+    # it has is, and 2.7 when it has both and both are.
+    def relay_conditional(rule, body, tail)
+      exits = [body, tail].compact.filter_map { |child| @exit_values[child] }
+      return if exits.empty?
+
+      branches = [body, tail].map { |child| child && (@exit_values[child]&.last || [false, false, false]) }
+      present = branches.compact
+      voids = [present.any?(&:first), present.all? { |void| void[1] }, branches.all? { |void| void && void[2] }]
+      @exit_values[rule.location] = [exits.first.first, voids]
     end
 
     def report_conditional_exit(value)
-      location, conditional = @exit_values[value]
-      report(:conditional_exit_value, location) if conditional
+      location, voids = @exit_values[value]
+      return unless voids
+
+      if voids[0] && !voids[1]
+        report(:conditional_exit_value, location)
+      elsif voids[1] && !voids[2]
+        report(:missing_branch_exit_value, location)
+      end
     end
   end
 end

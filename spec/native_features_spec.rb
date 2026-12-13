@@ -32,6 +32,7 @@ RSpec.describe Syntrix::NativeFeatures do
     anonymous_rest_forwarding: ["def f(*); g(*); end", "*"],
     anonymous_keyword_forwarding: ["def f(**); g(**); end", "**"],
     conditional_exit_value: ["def f; [(if guard; 1; else; return; end)]; end", "return"],
+    missing_branch_exit_value: ["def f; [(if guard; return; end)]; end", "return"],
     leading_logical_operator: ["a\n  || b", "||"]
   }.each do |feature, (source, location)|
     it "locates #{feature} in #{source.inspect}" do
@@ -53,6 +54,7 @@ RSpec.describe Syntrix::NativeFeatures do
     anonymous_rest_forwarding: "def f(*xs); g(*xs); end",
     anonymous_keyword_forwarding: "def f(**kw); g(**kw); end",
     conditional_exit_value: "def f; if guard; return; end; end",
+    missing_branch_exit_value: "def f; [(if guard; 1; else; return; end)]; end",
     leading_logical_operator: "a ||\n  b"
   }.each do |feature, source|
     it "does not report #{feature} in #{source.inspect}" do
