@@ -583,3 +583,7 @@ anonymous-block-parameter-after-keyword-parameter:
   source: "def k(n, a:, &); g(&); end"
   since: "3.1"
   until:
+numbered-name-parameter-read-in-block:
+  source: "proc { |_1| _1 }"
+  since: "2.5"
+  until: "3.0"

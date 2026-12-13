@@ -1733,7 +1733,9 @@ module Syntrix
       end
       return read_implicit_it(context, node) if name == "it"
       return node unless context.kind == :block && profile.numbered_parameter?(name)
-      if context.numbered_count == -1
+      # Ruby 2.7 declares a variable named _1 and reads it as that variable.
+      variable = !profile.on?(:lexer_rejects_numbered_names) && scope.defined?(name)
+      if context.numbered_count == -1 && !variable
         raise SemanticError.new("ordinary parameter is defined", node.location)
       end
 
@@ -1748,6 +1750,7 @@ module Syntrix
         end
         raise SemanticError.new(message, node.location)
       end
+      return node if variable
       if (used = context.it_location)
         message = if profile.on?(:parser_rewords_numbered_parameter_errors)
           "numbered parameters are not allowed when 'it' is already used\n#{@path}:#{used.start_line}: 'it' is already used here"
