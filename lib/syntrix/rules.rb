@@ -30,6 +30,8 @@ module Syntrix
       [:leading_logical_operator, "4.0", "a logical operator at the start of a line", :error]
     ].map { |definition| Rule.new(*definition) })
 
+    BLANK = /\A(?:[ \t\f\v\r\n]|\\\r?\n|#[^\n]*)*\z/n
+
     def self.explanation(hits, rejected)
       return unless rejected
 
@@ -37,7 +39,8 @@ module Syntrix
         location = hit.location
         hit.rule.severity == :error && location.start_offset <= rejected.start_offset &&
           (rejected.start_offset <= location.end_offset ||
-            location.end_offset == rejected.start_offset - 1 && location.end_line == rejected.start_line)
+            location.end_offset == rejected.start_offset - 1 && location.end_line == rejected.start_line ||
+            location.source.bytes.byteslice(location.end_offset...rejected.start_offset).match?(BLANK))
       end.min_by { |hit| [(rejected.start_offset - hit.location.end_offset).clamp(0, Float::INFINITY), hit.location.length] }
     end
   end
