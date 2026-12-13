@@ -204,14 +204,13 @@ module Syntrix
       @context = [Context.new(:top, nil, 0)]
       @patterns = []
       @pattern_keys = []
-      @reduction_handlers = {}
-      @value_operands = {}
-      @midrule_handlers = {}
+      # What depends only on a rule signature is kept for later checks in the
+      # same Ractor.
+      @reduction_handlers, @value_operands, @midrule_handlers, @symbols, @identifier_kinds =
+        Ractor.current[:syntrix_action_caches] ||= Array.new(5) { {} }
       @block_passing_calls = {}.compare_by_identity
       @plain_strings = {}
       @string_edges = {}
-      @symbols = {}
-      @identifier_kinds = {}
     end
 
     def self.value_operands(signature)
@@ -1783,7 +1782,7 @@ module Syntrix
     end
 
     def identifier(rule)
-      kind = @identifier_kinds[rule.signature] ||= rule.signature.split(" ", 2).last
+      kind = @identifier_kinds[rule.signature] ||= rule.signature.split(" ", 2).last.freeze
       Node.new(kind, rule.values.first, [], rule.location)
     end
 
