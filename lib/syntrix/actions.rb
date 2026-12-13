@@ -1201,7 +1201,7 @@ module Syntrix
         previous = lex_state.lpar_beg
         lex_state.lpar_beg = lex_state.paren_nest
         previous
-      elsif rule.position > 3
+      elsif rule.position == rule.parent.split(" ").index("lambda_body") - 2
         lex_state.change_stack(:cmdarg, :push, 4126, 0)
       end
     end
