@@ -109,6 +109,7 @@ module Syntrix
       reduce_regexp_contents: ["regexp_contents: regexp_contents string_content"],
       reduce_plain_string: ["string1: tSTRING_BEG string_contents tSTRING_END"],
       reduce_string_concatenation: ["string: string string1"],
+      reduce_character_string: ["string: tCHAR"],
       compile_regexp: ["regexp: tREGEXP_BEG regexp_contents tREGEXP_END"],
       reduce_match_operator: ["arg: arg tMATCH arg"],
       reduce_value_expression: [/\A(?:primary_value|expr_value|arg_value|arg_rhs): \w+\z/],
@@ -870,6 +871,12 @@ module Syntrix
       else
         @plain_strings[span(rule.location)] = contents || ""
       end
+      default_value(rule)
+    end
+
+    def reduce_character_string(rule)
+      value = rule.values.first
+      @plain_strings[span(rule.location)] = value if value.is_a?(String)
       default_value(rule)
     end
 
