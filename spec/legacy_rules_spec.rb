@@ -53,6 +53,18 @@ RSpec.describe "legacy syntax rules" do
     end
   end
 
+  it "rejects a return in an if without else used as a value before Ruby 2.7" do
+    ["def f; g(if c; return; end); end", "def f; [(return if c)]; end"].each do |source|
+      %w[2.5 2.6].each do |version|
+        result = Syntrix.check(source, ruby: version)
+        expect(result.verdict).to eq(:invalid), "#{version}: #{source}"
+        expect(result.diagnostics.map(&:feature)).to eq([:missing_branch_exit_value]), "#{version}: #{source}"
+      end
+      expect(Syntrix.check(source, ruby: "2.7")).to be_valid
+    end
+    expect(Syntrix.check("def f; g(if c; return; else; return; end); end", ruby: "2.6").diagnostics.map(&:feature)).to eq([nil])
+  end
+
   it "diagnoses an invalid chain across a comment with invalid UTF-8" do
     source = "object\n  # invalid \xff\n  .to_s\n"
     %w[2.5 2.6].each do |version|

@@ -591,3 +591,11 @@ destructured-rest-parameter-shadowed-by-block-local:
   source: "proc { |(a, *b);b| }"
   since:
   until:
+return-in-if-without-else-as-argument:
+  source: "def m; f(if x then return end); end"
+  since: "2.7"
+  until:
+return-in-else-as-argument:
+  source: "def m; f(a, if x then 1 else return end); end"
+  since: "2.6"
+  until:

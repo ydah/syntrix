@@ -59,7 +59,7 @@ module Syntrix
       Result.new(verdict: outcome.verdict, diagnostics: [diagnostic, *warnings])
     rescue Lexer::LexError, Actions::SemanticError => error
       code = error.is_a?(Lexer::LexError) ? "SX-E002" : "SX-E004"
-      hit = explain(source, series, error.location) if error.message == "void value expression" && series == "2.5"
+      hit = explain(source, series, error.location) if error.message == "void value expression" && Targets.before?(series, "2.7")
       diagnostic = hit ? Diagnostic.for_rule(hit, series) :
         Diagnostic.at(error.location, code: code, severity: :error, message: error.message)
       Result.new(verdict: :invalid, diagnostics: [diagnostic])

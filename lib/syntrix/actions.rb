@@ -1004,7 +1004,8 @@ module Syntrix
     def reduce_conditional(rule)
       branches = rule.values[3, 2]
       branches = branches.reverse if rule.signature.start_with?("primary: k_unless")
-      conditional(rule, 1, *branches, rule.values[3, 2])
+      tail = rule.locations[4]
+      conditional(rule, 1, *branches, [rule.values[3], tail.start_offset == tail.end_offset ? :missing : rule.values[4]])
     end
 
     def reduce_else_clause(rule)
@@ -1014,7 +1015,7 @@ module Syntrix
     def reduce_conditional_modifier(rule)
       branches = [rule.values.first, nil]
       branches = branches.reverse if rule.signature.include?("modifier_unless")
-      conditional(rule, 2, *branches, [rule.values.first, nil])
+      conditional(rule, 2, *branches, [rule.values.first, :missing])
     end
 
     def reduce_ternary(rule)
@@ -1462,7 +1463,12 @@ module Syntrix
 
         case current.kind
         when *VOID_VALUES then first_exit ||= current
-        when :conditional then sources.concat(current.value.reverse)
+        when :conditional
+          branches = current.value
+          # Ruby 2.6 value_expr_check follows the other branch of an if
+          # without one.
+          branches -= [:missing] unless profile.on?(:value_expr_reads_missing_branch_as_value)
+          sources.concat(branches.reverse)
         when :sequence then sources << current.children.last
         when :short_circuit then sources << current.value
         when :protected_body
