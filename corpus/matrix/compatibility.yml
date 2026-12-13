@@ -539,3 +539,11 @@ return-in-class-body-after-method-in-end-block:
   source: "class A\n  END { def m; end }\n  return\nend\n"
   since:
   until:
+heredoc-control-escape-reads-terminator-line:
+  source: "<<E\n\\c\nE\n"
+  since:
+  until:
+heredoc-control-escape-before-terminator:
+  source: "<<E\n\\c\nE\nE\n"
+  since: "2.5"
+  until:

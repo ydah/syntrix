@@ -138,6 +138,12 @@ RSpec.describe Syntrix::NativeBackend do
     expect(check("p \"\\u3042\\xff\"")).to be_valid
   end
 
+  it "keeps the line after a heredoc escape that reads the newline" do
+    expect(check("<<E\n\\c\nE\n")).not_to be_valid
+    expect(check("<<~E\n  a\\M-\n  E\n")).not_to be_valid
+    expect(check("<<E\n\\c\nE\nE\n; <<~E\n  a\\C-\n  E\n  E\n; <<'E'\n\\c\nE\n")).to be_valid
+  end
+
   it "reports incompatible encodings in a continued heredoc" do
     euc = "あ".encode(Encoding::EUC_JP).b
     source = "# coding: euc-jp\ns = <<-EOF\n".b + euc + " \\\n\\u3042\nEOF\n"
