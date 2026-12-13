@@ -555,12 +555,18 @@ module Syntrix
 
     def reduce_one_line_pattern(rule)
       close_pattern(rule.values[2])
-      node(rule.signature.start_with?("expr: arg tASSOC") ? :pattern_assignment : :match, rule)
+      one_line_pattern(rule)
     end
 
     def reduce_legacy_one_line_pattern(rule)
       close_pattern(rule.values[3])
-      node(rule.signature.start_with?("expr: arg tASSOC") ? :pattern_assignment : :match, rule)
+      one_line_pattern(rule)
+    end
+
+    # Ruby 2.7 gives expr in pattern no value, like expr => pattern later.
+    def one_line_pattern(rule)
+      value = !rule.signature.start_with?("expr: arg tASSOC") && profile.on?(:one_line_in_pattern_has_value)
+      node(value ? :match : :pattern_assignment, rule)
     end
 
     def reduce_pattern_keyword_context(rule)

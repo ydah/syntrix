@@ -603,3 +603,7 @@ do-block-after-lambda-argument:
   source: "f -> { 1 } do end"
   since: "2.5"
   until:
+one-line-in-pattern-as-value:
+  source: "x = (1 in a)"
+  since: "3.0"
+  until:
