@@ -97,6 +97,7 @@ module Syntrix
       reduce_lowercase_class_name: ["cname: tIDENTIFIER"],
       reduce_block_local_variable: ["bvar: tIDENTIFIER"],
       reduce_destructured_parameter: ["f_marg: f_norm_arg"],
+      reduce_destructured_rest_parameter: [/\Af_margs: (?:f_marg_list ',' )?tSTAR f_norm_arg/],
       reduce_parameter_assignment: ["f_arg_asgn: f_norm_arg", "f_label: tLABEL"],
       reduce_named_rest_parameter: [/\A(?:f_rest_marg|f_kwrest|f_rest_arg|f_block_arg): \S+ (?:tIDENTIFIER|f_norm_arg)\z/],
       reduce_normal_parameter: ["f_norm_arg: tIDENTIFIER"],
@@ -704,6 +705,11 @@ module Syntrix
       name = rule.values.first
       scope.declare(name)
       name
+    end
+
+    def reduce_destructured_rest_parameter(rule)
+      scope.declare(rule.values[symbols(rule).index("f_norm_arg")])
+      default_value(rule)
     end
 
     def reduce_parameter_assignment(rule)

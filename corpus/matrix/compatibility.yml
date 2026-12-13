@@ -587,3 +587,7 @@ numbered-name-parameter-read-in-block:
   source: "proc { |_1| _1 }"
   since: "2.5"
   until: "3.0"
+destructured-rest-parameter-shadowed-by-block-local:
+  source: "proc { |(a, *b);b| }"
+  since:
+  until:
