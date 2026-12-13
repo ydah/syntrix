@@ -85,6 +85,12 @@ RSpec.describe Syntrix::NativeFeatures do
     expect(hits.map { |hit| [hit.rule.feature, hit.location.slice] }).to eq([[:implicit_it, "it"]])
   end
 
+  it "warns about it read by a hash shorthand in a block without explicit parameters" do
+    hits = collect("items.map { {it:} }; items.map { |n| {it:} }; items.map { {it: 1} }",
+      target: "3.3", version: "3.3.14", warnings_only: true)
+    expect(hits.map { |hit| [hit.rule.feature, hit.location.slice] }).to eq([[:implicit_it, "it"]])
+  end
+
   it "resumes block warnings after leaving a nested method" do
     result = Syntrix.check("items.map { def helper; it; end; it }", ruby: "3.3")
 

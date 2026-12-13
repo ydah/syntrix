@@ -156,6 +156,9 @@ module Syntrix
         end
       when "var_ref: user_variable"
         track_block_read(rule.location)
+      when "assoc: tLABEL"
+        label = rule.location
+        track_block_read(label.with(end_offset: label.end_offset - 1)) if label
       end
     end
 
