@@ -579,3 +579,7 @@ regexp-interpolated-character-literal:
   source: "/#{?(}/"
   since:
   until:
+anonymous-block-parameter-after-keyword-parameter:
+  source: "def k(n, a:, &); g(&); end"
+  since: "3.1"
+  until:
