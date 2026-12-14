@@ -1,0 +1,12 @@
+- title: Overview
+  url: /documentation/
+- title: Getting started
+  url: /documentation/getting-started/
+- title: Command line
+  url: /documentation/command-line/
+- title: Ruby API
+  url: /documentation/ruby-api/
+- title: Diagnostics
+  url: /documentation/diagnostics/
+- title: Supported targets
+  url: /documentation/targets/

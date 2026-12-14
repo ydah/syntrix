@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page.title %}{{ page.title }} | {% endif %}{{ site.title }}</title>
+  <meta name="description" content="{{ page.description | default: site.description }}">
+  <link rel="icon" href="{{ '/assets/images/logo.svg' | relative_url }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ '/assets/css/main.css' | relative_url }}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="{{ '/' | relative_url }}">
+        <img src="{{ '/assets/images/logo.svg' | relative_url }}" alt="" width="32" height="32">
+        <span>Syntrix</span>
+      </a>
+      <nav class="site-nav">
+        <a href="{{ '/documentation/' | relative_url }}"{% if page.url contains '/documentation/' %} class="active"{% endif %}>Documentation</a>
+        <a href="{{ site.repository_url }}/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="{{ site.repository_url }}">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  {% if page.hero %}
+  <section class="hero">
+    <div class="container">
+      <img class="hero-logo" src="{{ '/assets/images/logo.svg' | relative_url }}" alt="" width="96" height="96">
+      <h1>Syntrix</h1>
+      <p class="tagline">{{ site.description }}</p>
+      <p class="hero-sub">A pure Ruby lexer and the parser tables of each CRuby release. No interpreter for the target version needed.</p>
+      <div class="hero-actions">
+        <a class="button primary" href="{{ '/documentation/getting-started/' | relative_url }}">Get started</a>
+        <a class="button" href="{{ '/documentation/' | relative_url }}">Read the manual</a>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  <main class="container {% if page.toc %}with-sidebar{% endif %}">
+    {% if page.toc %}
+    <aside class="sidebar">
+      <p class="sidebar-title">Reference manual</p>
+      <ul>
+        {% for item in site.data.manual %}
+        <li><a href="{{ item.url | relative_url }}"{% if page.url == item.url %} class="active"{% endif %}>{{ item.title }}</a></li>
+        {% endfor %}
+      </ul>
+    </aside>
+    {% endif %}
+    <article class="content">
+      {{ content }}
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Syntrix is released under the MIT license. The bundled grammar tables derive from CRuby.</p>
+    </div>
+  </footer>
+</body>
+</html>

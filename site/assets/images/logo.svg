@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Syntrix">
+  <defs>
+    <linearGradient id="syntrix-face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e5484d"/>
+      <stop offset="1" stop-color="#a51d24"/>
+    </linearGradient>
+  </defs>
+  <path d="M17 8h30l13 16-28 34L4 24z" fill="url(#syntrix-face)"/>
+  <path d="M17 8l-13 16h56L47 8z" fill="#f2777b"/>
+  <path d="M17 8l8 16h14l8-16z" fill="#f89a9d"/>
+  <path d="M4 24l28 34-7-34zM60 24L32 58l7-34z" fill="#000" opacity=".12"/>
+  <path d="M20 35l9 9 16-21" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

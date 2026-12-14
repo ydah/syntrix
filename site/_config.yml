@@ -1,0 +1,15 @@
+title: Syntrix
+description: Check whether Ruby source parses on older Ruby versions.
+baseurl: /syntrix
+url: https://ydah.github.io
+repository_url: https://github.com/ydah/syntrix
+markdown: kramdown
+highlighter: rouge
+kramdown:
+  input: GFM
+  syntax_highlighter: rouge
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - vendor
+permalink: pretty
