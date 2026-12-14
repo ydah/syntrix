@@ -5,6 +5,12 @@
 <h1 align="center">Syntrix</h1>
 
 <p align="center">
+  <a href="https://rubygems.org/gems/syntrix"><img src="https://img.shields.io/gem/v/syntrix" alt="Gem Version"></a>
+  <a href="https://github.com/ydah/syntrix/actions/workflows/ci.yml"><img src="https://github.com/ydah/syntrix/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE.txt"><img src="https://img.shields.io/github/license/ydah/syntrix" alt="License"></a>
+</p>
+
+<p align="center">
   Check whether Ruby source parses on older Ruby versions.<br>
   <a href="https://ydah.github.io/syntrix/">Reference manual</a> ·
   <a href="https://ydah.github.io/syntrix/documentation/getting-started/">Getting started</a> ·
@@ -15,14 +21,15 @@ Syntrix checks Ruby source against any series from Ruby 2.5 to 4.1 and returns a
 
 ## Installation
 
-Syntrix is not on RubyGems yet. Build and install it from a checkout:
-
 ```sh
-gem build syntrix.gemspec
-gem install --local syntrix-0.1.0.gem
+gem install syntrix
 ```
 
-Or use a checkout from an application's Gemfile with `gem "syntrix", path: "../syntrix"`.
+Or add it to an application's Gemfile:
+
+```ruby
+gem "syntrix"
+```
 
 ## Usage
 
