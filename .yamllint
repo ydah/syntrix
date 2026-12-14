@@ -1,0 +1,15 @@
+extends: default
+ignore: |
+  grammars/
+  pkg/
+  site/_site/
+  tmp/
+
+rules:
+  comments:
+    min-spaces-from-content: 1
+  document-start: disable
+  line-length:
+    max: 200
+  truthy:
+    check-keys: false
