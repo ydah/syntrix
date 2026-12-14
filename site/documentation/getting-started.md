@@ -12,19 +12,14 @@ Syntrix runs on Ruby 3.3 or newer and has no runtime gem dependencies. It checks
 
 ## Install
 
-Syntrix is not on RubyGems yet. Build and install it from a checkout:
-
 ```console
-$ git clone https://github.com/ydah/syntrix.git
-$ cd syntrix
-$ gem build syntrix.gemspec
-$ gem install --local syntrix-0.1.0.gem
+$ gem install syntrix
 ```
 
-To use a checkout from an application, add it to the Gemfile:
+To use it from an application, add it to the Gemfile:
 
 ```ruby
-gem "syntrix", path: "../syntrix"
+gem "syntrix"
 ```
 
 ## Check a file
