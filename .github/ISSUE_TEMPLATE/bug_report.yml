@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a Syntrix defect
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Include the smallest Ruby source that reproduces the problem and the verdict you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Command and output
+      description: Include the full syntrix command and its output.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Ruby and Syntrix versions
+      placeholder: Ruby 3.4.8; syntrix 0.1.0
+    validations:
+      required: true

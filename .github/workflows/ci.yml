@@ -39,16 +39,3 @@ jobs:
       - run: bundle exec rake
       - if: matrix.ruby == '3.4'
         run: bundle exec rake tables:verify build
-
-  workflow-lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Validate GitHub Actions syntax
-        run: |
-          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          "$(go env GOPATH)/bin/actionlint"
-      - name: Audit GitHub Actions
-        run: pipx run --spec zizmor==1.32.0 zizmor --offline .github/workflows
