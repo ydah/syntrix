@@ -1,73 +1,75 @@
-# Syntrix
+<p align="center">
+  <img src="site/assets/images/logo.svg" alt="" width="120" height="120">
+</p>
 
-Check whether Ruby source parses on older Ruby versions. Syntrix returns a verdict and byte ranges for diagnostics. It runs on Ruby 3.3 or newer and has no runtime gem dependencies.
+<h1 align="center">Syntrix</h1>
 
-## Install from a checkout
+<p align="center">
+  Check whether Ruby source parses on older Ruby versions.<br>
+  <a href="https://ydah.github.io/syntrix/">Reference manual</a> ·
+  <a href="https://ydah.github.io/syntrix/documentation/getting-started/">Getting started</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-Build and install version 0.1.0 from this repository.
+Syntrix checks Ruby source against any series from Ruby 2.5 to 4.1 and returns a verdict with diagnostics. It uses a pure Ruby lexer and parser tables built from each CRuby release's `parse.y`, so the target Ruby does not need to be installed. It runs on Ruby 3.3 or newer and has no runtime gem dependencies.
+
+## Installation
+
+Syntrix is not on RubyGems yet. Build and install it from a checkout:
 
 ```sh
 gem build syntrix.gemspec
 gem install --local syntrix-0.1.0.gem
 ```
 
-Syntrix checks files offline. To use a local checkout from an application's Gemfile, add `gem "syntrix", path: "../syntrix"`.
+Or use a checkout from an application's Gemfile with `gem "syntrix", path: "../syntrix"`.
 
-## Check a file
+## Usage
 
-```sh
-syntrix check --ruby 2.5 lexer.rb
-syntrix check --ruby 3.0 --format json lexer.rb
-syntrix minimum-version lexer.rb
-syntrix versions
+```console
+$ syntrix check --ruby 3.0 lexer.rb
+lexer.rb: invalid
+lexer.rb:1:12: SX-E003 Ruby 3.0 does not accept anonymous block parameter (&). It was added in Ruby 3.1. (expected "local variable or method")
+
+$ syntrix minimum-version lexer.rb
+lexer.rb: 3.1
 ```
-
-Both file commands accept multiple paths. `check` exits with 0 if all files are valid, 1 if any file is invalid, or 2 if any check is inconclusive. A usage error exits with 64. JSON output is an array with one result per file. Each diagnostic range is a two-element array with the inclusive start and exclusive end byte offsets.
-
-## Check a string
 
 ```ruby
 require "syntrix"
 
 source = "def forward(&)\n  listen(&)\nend"
 result = Syntrix.check(source, ruby: "3.0", path: "lexer.rb")
-result.verdict                           # => :invalid
-diagnostic = result.diagnostics.first
-diagnostic.feature                       # => :anonymous_block_parameter
-source.byteslice(diagnostic.range)       # => "&"
-Syntrix.minimum_version(source)          # => "3.1"
+result.verdict                     # => :invalid
+result.diagnostics.first.feature   # => :anonymous_block_parameter
+Syntrix.minimum_version(source)    # => "3.1"
 ```
 
-`Syntrix.check` returns an immutable result with `valid?`, `verdict`, and `diagnostics`. Diagnostic lines start at 1. Columns and byte offsets start at 0. Grammar diagnostics expose terminal identifiers in `expected` and their display names in `expected_names`. Warning diagnostics can accompany a valid result. `minimum_version` returns `nil` if no supported target accepts the source.
+The [reference manual](https://ydah.github.io/syntrix/) describes the [command line](https://ydah.github.io/syntrix/documentation/command-line/), the [Ruby API](https://ydah.github.io/syntrix/documentation/ruby-api/), the [diagnostic codes](https://ydah.github.io/syntrix/documentation/diagnostics/), and the [supported targets](https://ydah.github.io/syntrix/documentation/targets/).
 
 ## Supported targets
 
-| Series | Bundled grammar |
-| --- | --- |
-| 2.5 | 2.5.9 |
-| 2.6 | 2.6.10 |
-| 2.7 | 2.7.8 |
-| 3.0 | 3.0.7 |
-| 3.1 | 3.1.7 |
-| 3.2 | 3.2.11 |
-| 3.3 | 3.3.14 |
-| 3.4 | 3.4.13 |
-| 4.0 | 4.0.10 |
-| 4.1 | 4.1.0-preview2 |
+| Series | 2.5 | 2.6 | 2.7 | 3.0 | 3.1 | 3.2 | 3.3 | 3.4 | 4.0 | 4.1 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Grammar | 2.5.9 | 2.6.10 | 2.7.8 | 3.0.7 | 3.1.7 | 3.2.11 | 3.3.14 | 3.4.13 | 4.0.10 | 4.1.0-preview2 |
 
-Use a series or the exact bundled version. Beginning with Ruby 3.3, any patch version in a supported series uses that series' bundled grammar. The 4.1 target uses the preview grammar listed above. Other targets raise `Syntrix::UnsupportedVersion`.
+For Ruby 3.4 and later, Syntrix follows `parse.y`, which can differ from the interpreter's default parser. [Parser comparison](docs/oracle-baseline.md#syntrix-comparison)
 
-Syntrix uses a pure Ruby lexer and a deterministic LALR parser. Each target's tables come from CRuby's `parse.y`. For Ruby 3.4 and later, diagnostics follow `parse.y`, which can differ from the default interpreter parser. [Parser comparison](docs/oracle-baseline.md#syntrix-comparison)
-
-Syntrix checks whether source can compile. Version-specific regular expression behavior, general runtime compatibility, CRuby warning parity, AST output, and code rewriting are outside its scope.
+Syntrix checks whether source can compile. Runtime compatibility, CRuby warning parity, AST output, and code rewriting are outside its scope.
 
 ## Development
 
-Run `bundle install` on Ruby 3.4 or later. Run `bundle exec rake` for the tests and `bundle exec rake tables:verify` to regenerate the tables in a temporary directory and compare them byte for byte.
+Run `bundle install` on Ruby 3.4 or later, then:
 
-`bundle exec rake corpus:build` downloads pinned CRuby and flexr sources. It builds a corpus of syntax examples, standard libraries and default gem sources, seeded mutations, and standalone flexr outputs. CI compares the verdicts with CRuby. Run `bundle exec rake bench` after building the corpus to measure parser and table load times.
+| Command | Purpose |
+| --- | --- |
+| `bundle exec rake` | Run the tests |
+| `bundle exec rake tables:verify` | Regenerate the tables in a temporary directory and compare them byte for byte |
+| `bundle exec rake corpus:build` | Download pinned CRuby and flexr sources and build the comparison corpus |
+| `bundle exec rake bench` | Measure parser and table load times after building the corpus |
+| `tools/trace_diff.rb VERSION FILE` | Compare a source file with its saved CRuby trace |
 
-Use `tools/trace_diff.rb VERSION FILE` to compare a source file with its saved CRuby trace. [Corpus and comparison commands](docs/oracle-baseline.md)
+CI compares Syntrix's verdicts with CRuby. See [Corpus and comparison commands](docs/oracle-baseline.md). The reference manual lives in [`site/`](site/) and is published with GitHub Pages.
 
 ## License
 
