@@ -200,11 +200,12 @@ module Syntrix
       end
     end
 
-    def initialize(lex_state:, scope:, profile:, path: "(source)")
+    def initialize(lex_state:, scope:, profile:, path: "(source)", declarations: nil)
       @lex_state = lex_state
       @scope = scope
       @profile = profile
       @path = path
+      @declarations = declarations
       @context = [Context.new(:top, nil, 0)]
       @patterns = []
       @pattern_keys = []
@@ -1934,6 +1935,7 @@ module Syntrix
     end
 
     def scope_with_header(kind, rule)
+      @declarations << Declaration.new(kind, rule.location) if @declarations
       body = scoped_node(kind, rule.locations[-2], rule.values[-2])
       scoped_node(:sequence, rule.location, *rule.values[0...-2], body)
     end
