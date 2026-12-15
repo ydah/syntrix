@@ -16,10 +16,10 @@ module Syntrix
   module NativeBackend
     REFERENCE = Targets::GRAMMARS.fetch("4.0")
 
-    def self.parse(source, version, trace: nil, features: nil, tokens: nil, path: "(source)")
+    def self.parse(source, version, trace: nil, features: nil, tokens: nil, declarations: nil, path: "(source)")
       table = Table.fetch(version)
       lexer = Lexer.new(source, version: version, trace: trace)
-      actions = Actions.new(lex_state: lexer.lex_state, scope: lexer.scope, profile: lexer.profile, path: path)
+      actions = Actions.new(lex_state: lexer.lex_state, scope: lexer.scope, profile: lexer.profile, path: path, declarations: declarations)
       reduce = if features&.active?
         features.scope = lexer.scope
         ->(rule) do
@@ -32,10 +32,10 @@ module Syntrix
       Parser.new(table, trace: trace, reduce: reduce).parse(lexer, tokens: tokens)
     end
 
-    def self.check(source, version, path: "(source)")
+    def self.check(source, version, path: "(source)", tokens: nil, declarations: nil)
       series = version.split(".", 3).first(2).join(".")
       features = NativeFeatures.new(series, warnings_only: true)
-      outcome = parse(source, version, features: features, path: path)
+      outcome = parse(source, version, features: features, path: path, tokens: tokens, declarations: declarations)
       warnings = features.hits.map { |hit| Diagnostic.for_rule(hit, series) }
       if outcome.verdict == :valid
         violation = CompileChecks.check(outcome.value, VersionProfile.new(version))

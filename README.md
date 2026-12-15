@@ -52,6 +52,8 @@ result.diagnostics.first.feature   # => :anonymous_block_parameter
 Syntrix.minimum_version(source)    # => "3.1"
 ```
 
+Use `Syntrix.parse(source, ruby: "3.4")` to get parser tokens and class and module locations alongside diagnostics.
+
 The [reference manual](https://ydah.github.io/syntrix/) describes the [command line](https://ydah.github.io/syntrix/documentation/command-line/), the [Ruby API](https://ydah.github.io/syntrix/documentation/ruby-api/), the [diagnostic codes](https://ydah.github.io/syntrix/documentation/diagnostics/), and the [supported targets](https://ydah.github.io/syntrix/documentation/targets/).
 
 ## Supported targets

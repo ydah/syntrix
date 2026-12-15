@@ -10,7 +10,7 @@ Syntrix checks whether Ruby source parses on a given Ruby version. It reports a 
 
 - [Getting started](getting-started/) installs Syntrix and checks a first file.
 - [Command line](command-line/) describes the `syntrix` command, its output, and its exit statuses.
-- [Ruby API](ruby-api/) describes `Syntrix.check`, `Syntrix.minimum_version`, and the result objects.
+- [Ruby API](ruby-api/) describes `Syntrix.check`, `Syntrix.parse`, `Syntrix.minimum_version`, and the result objects.
 - [Diagnostics](diagnostics/) lists the diagnostic codes and the version features Syntrix explains.
 - [Supported targets](targets/) lists the Ruby versions, how Syntrix models them, and what it does not check.
 
