@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://ydah.github.io/syntrix/"><img src="site/assets/images/logo.svg" width="80" alt=""></a><br>
+  <a href="https://ydah.github.io/syntrix/"><img src="site/assets/images/logo.svg" alt="" width="120" height="120"></a><br>
   syntrix
 </h1>
 
