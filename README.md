@@ -1,23 +1,12 @@
-<p align="center">
-  <img src="site/assets/images/logo.svg" alt="" width="120" height="120">
-</p>
-
-<h1 align="center">Syntrix</h1>
+<h1 align="center">
+  <a href="https://ydah.github.io/syntrix/"><img src="site/assets/images/logo.svg" width="80" alt=""></a><br>
+  syntrix
+</h1>
 
 <p align="center">
   <a href="https://rubygems.org/gems/syntrix"><img src="https://img.shields.io/gem/v/syntrix?style=flat-square&amp;label=gem&amp;color=319e8c&amp;logo=rubygems&amp;logoColor=white" alt="RubyGems version"></a>
-  <a href="https://rubygems.org/gems/syntrix"><img src="https://img.shields.io/gem/dt/syntrix?style=flat-square&amp;label=downloads&amp;color=4d69af" alt="Total RubyGems downloads"></a>
   <a href="syntrix.gemspec"><img src="https://img.shields.io/badge/Ruby-3.3%2B-cc342d?style=flat-square&amp;logo=ruby&amp;logoColor=white" alt="Ruby &gt;= 3.3"></a>
   <a href="https://github.com/ydah/syntrix/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydah/syntrix/ci.yml?style=flat-square&amp;branch=main&amp;label=CI" alt="CI status"></a>
-  <a href="LICENSE.txt"><img src="https://img.shields.io/badge/license-MIT-356aa0?style=flat-square" alt="MIT license"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/ydah/syntrix/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydah/syntrix/codeql.yml?style=flat-square&amp;branch=main&amp;label=CodeQL" alt="CodeQL status"></a>
-  <a href="https://github.com/ydah/syntrix/actions/workflows/zizmor.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydah/syntrix/zizmor.yml?style=flat-square&amp;branch=main&amp;label=zizmor" alt="zizmor status"></a>
-  <a href="https://ydah.github.io/syntrix/"><img src="https://img.shields.io/badge/website-project-317a66?style=flat-square" alt="Website"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-history-626b80?style=flat-square" alt="Changelog"></a>
-  <a href="https://github.com/ydah/syntrix/issues"><img src="https://img.shields.io/github/issues/ydah/syntrix?style=flat-square&amp;label=issues" alt="Open issues"></a>
 </p>
 
 <p align="center">
